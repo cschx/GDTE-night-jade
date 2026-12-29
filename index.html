@@ -1,0 +1,2835 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-XVXjVWPiJO1Lq+++ehefKT9sxwV3jHCBXIOheaoQfAc='; style-src 'sha256-tmbwmY3GszRqCD9DU3oAV/DvT/2fp5Q5z++OQXOjJEQ='; img-src data: blob:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light dark">
+<meta name="description" content="Онлайн-редактор трасс Gravity Defied: открывайте levels.mrg, редактируйте треки и скачивайте результат. Файлы не покидают браузер.">
+<title>GD Track Editor</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2317793f'/%3E%3Cpath d='M4 22l6-5 5 3 6-9 7 5' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>:root {
+  --bg: #e8ecf0;
+  --surface: #f6f8fa;
+  --surface-2: #ffffff;
+  --paper: #ffffff;
+  --grid: #edf1f5;
+  --grid-major: #d9e0e7;
+  --axis: #aeb9c5;
+  --text: #1b232c;
+  --muted: #5d6976;
+  --line: #d2d9e1;
+  --hover: #e3e8ee;
+  --accent: #17793f;
+  --accent-hover: #126634;
+  --accent-ink: #ffffff;
+  --accent-soft: #dcefe3;
+  --track: #1d9a43;
+  --start: #1d9a43;
+  --finish: #d23a2b;
+  --select: #2563eb;
+  --select-soft: rgba(37, 99, 235, .12);
+  --danger: #c0352a;
+  --shadow: 0 8px 28px rgba(20, 30, 40, .16);
+  --radius: 8px;
+  --bar-h: 52px;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14191f;
+    --surface: #1b2128;
+    --surface-2: #222a33;
+    --paper: #10151a;
+    --grid: #182027;
+    --grid-major: #243039;
+    --axis: #3d4a57;
+    --text: #e2e8ee;
+    --muted: #93a0ad;
+    --line: #2c3641;
+    --hover: #28313b;
+    --accent: #3aae63;
+    --accent-hover: #4cc275;
+    --accent-ink: #08130c;
+    --accent-soft: #1e3a29;
+    --track: #4cc275;
+    --start: #4cc275;
+    --finish: #f05d4f;
+    --select: #6fa3ff;
+    --select-soft: rgba(111, 163, 255, .16);
+    --danger: #f06b5e;
+    --shadow: 0 10px 32px rgba(0, 0, 0, .5);
+    color-scheme: dark;
+  }
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+button, input, select { font: inherit; color: inherit; }
+svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.num-tab { font-variant-numeric: tabular-nums; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 2px solid var(--select); outline-offset: 2px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ---------- Каркас ---------- */
+.app {
+  height: 100vh; height: 100dvh;
+  display: grid;
+  --lw: 288px; --rw: 260px;
+  grid-template-columns: var(--lw) minmax(0, 1fr) var(--rw);
+  grid-template-rows: var(--bar-h) minmax(0, 1fr);
+  grid-template-areas: "bar bar bar" "insp stage side";
+  padding: env(safe-area-inset-top, 0) env(safe-area-inset-right, 0) env(safe-area-inset-bottom, 0) env(safe-area-inset-left, 0);
+}
+.app.no-doc { grid-template-columns: minmax(0, 1fr); grid-template-areas: "bar" "stage"; }
+body.hide-insp .app { --lw: 0px; } body.hide-insp .insp { display: none; }
+body.hide-side .app { --rw: 0px; } body.hide-side .side { display: none; }
+.app:not(.no-doc) .empty { display: none; }
+.app.no-doc .side, .app.no-doc .insp, .app.no-doc .toolbar, .app.no-doc .status, .app.no-doc .doc-only { display: none !important; }
+
+/* ---------- Верхняя панель ---------- */
+.bar {
+  grid-area: bar;
+  display: flex; align-items: center; gap: 10px;
+  padding: 0 12px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  min-width: 0;
+}
+.brand { display: flex; align-items: center; gap: 8px; font-weight: 650; font-size: 15px; white-space: nowrap; }
+.brand svg { width: 26px; height: 26px; }
+.brand svg path { fill: none; stroke: var(--track); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.brand svg circle { fill: var(--text); }
+.file { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--muted); }
+.file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dirty-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--finish); flex: none; }
+.bar-actions { margin-left: auto; display: flex; align-items: center; gap: 4px; }
+.sep { width: 1px; height: 22px; background: var(--line); margin: 0 4px; }
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 34px; padding: 0 12px;
+  border: 1px solid transparent; border-radius: var(--radius);
+  background: transparent; cursor: pointer; white-space: nowrap;
+  transition: background-color .12s, border-color .12s;
+}
+.btn:hover { background: var(--hover); }
+.btn:disabled { opacity: .4; cursor: default; background: transparent; }
+.btn.primary { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.btn.primary:hover { background: var(--accent-hover); }
+.btn.outline { border-color: var(--line); background: var(--surface-2); }
+.btn.outline:hover { background: var(--hover); }
+.btn.danger { color: var(--danger); }
+.btn.icon { width: 34px; padding: 0; }
+.btn.sm { height: 28px; padding: 0 8px; font-size: 13px; }
+.btn.sm.icon { width: 28px; }
+.btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
+@media (prefers-color-scheme: dark) { .btn[aria-pressed="true"] { color: var(--accent-hover); } }
+.lang-btn { font-size: 12px; font-weight: 600; letter-spacing: .02em; }
+
+/* ---------- Список треков ---------- */
+.side {
+  grid-area: side;
+  background: var(--surface);
+  border-left: 1px solid var(--line);
+  overflow-y: auto; overscroll-behavior: contain;
+  position: relative;
+  padding: 6px 0 24px;
+}
+.league + .league { border-top: 1px solid var(--line); }
+.lg-head { display: flex; align-items: center; gap: 8px; padding: 10px 8px 6px 14px; position: sticky; top: -6px; background: var(--surface); z-index: 1; }
+.lg-head h2 { margin: 0; font-size: 13px; font-weight: 650; }
+.lg-count { color: var(--muted); font-size: 12px; }
+.lg-head .btn { margin-left: auto; }
+.trk-list { list-style: none; margin: 0; padding: 0 6px 6px; }
+.trk {
+  display: flex; align-items: center; gap: 2px;
+  border-radius: 6px; min-height: 34px;
+}
+.trk:hover { background: var(--hover); }
+.trk.cur { background: var(--accent-soft); }
+.trk.dragging { opacity: .35; }
+.grip { width: 18px; height: 30px; display: grid; place-items: center; color: var(--muted); cursor: grab; touch-action: none; flex: none; opacity: .55; }
+.trk:hover .grip, .trk.cur .grip { opacity: 1; }
+.grip svg { width: 14px; height: 14px; stroke-width: 3; }
+.trk-main {
+  flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px;
+  background: none; border: 0; padding: 6px 4px; text-align: left; cursor: pointer; border-radius: 4px;
+}
+.trk-num { color: var(--muted); font-size: 12px; min-width: 18px; text-align: right; font-variant-numeric: tabular-nums; }
+.trk-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trk.cur .trk-name { font-weight: 600; }
+.trk .more { opacity: 0; }
+.trk:hover .more, .trk.cur .more, .trk .more:focus-visible, .trk .more[aria-expanded="true"] { opacity: 1; }
+.lg-empty { margin: 0 14px 10px; padding: 10px; border: 1px dashed var(--line); border-radius: 6px; color: var(--muted); font-size: 13px; }
+.drop-line { position: absolute; left: 10px; right: 10px; height: 2px; background: var(--select); border-radius: 2px; pointer-events: none; z-index: 3; }
+
+/* ---------- Холст ---------- */
+.stage { grid-area: stage; position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--paper); }
+.toolbar {
+  display: flex; align-items: center; gap: 2px; flex-wrap: wrap;
+  padding: 6px 8px; background: var(--surface); border-bottom: 1px solid var(--line);
+}
+.toolbar .sep { height: 20px; }
+.zoom-val { min-width: 54px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.tb-spacer { flex: 1; }
+.canvas-wrap { position: relative; flex: 1; min-height: 0; }
+#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: default; outline: none; }
+#cv.c-grab { cursor: grab; } #cv.c-grabbing { cursor: grabbing; }
+#cv.c-move { cursor: move; } #cv.c-ew { cursor: ew-resize; }
+#cv.c-cross { cursor: crosshair; } #cv.c-copy { cursor: copy; } #cv.c-pointer { cursor: pointer; }
+.status {
+  display: flex; align-items: center; gap: 16px;
+  min-height: 30px; padding: 4px 12px;
+  background: var(--surface); border-top: 1px solid var(--line);
+  color: var(--muted); font-size: 12.5px;
+}
+.status .hint { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.status .coords { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* ---------- Пустое состояние ---------- */
+.empty { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; background: var(--paper); overflow: auto; }
+.empty-card { max-width: 520px; width: 100%; }
+.empty h1 { font-size: 26px; line-height: 1.2; margin: 0 0 10px; font-weight: 700; letter-spacing: -.01em; }
+.empty p { margin: 0 0 18px; color: var(--muted); max-width: 60ch; }
+.empty-art { display: block; width: 100%; height: auto; margin: 0 0 22px; }
+.empty-art path { fill: none; stroke: var(--track); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
+.empty-art .flag-s { fill: var(--start); } .empty-art .flag-f { fill: var(--finish); }
+.empty-art .pole { stroke: var(--text); stroke-width: 1.5; }
+.empty-art .gridl { stroke: var(--grid-major); stroke-width: 1; }
+.empty-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.empty .note { font-size: 13px; margin-top: 18px; }
+.restore {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  margin: 0 0 20px; padding: 10px 12px;
+  border: 1px solid var(--line); border-left: 3px solid var(--select);
+  border-radius: 6px; background: var(--surface);
+}
+.restore span { flex: 1; min-width: 200px; }
+.drop-over::after {
+  content: ""; position: fixed; inset: 8px; border: 2px dashed var(--select); border-radius: 12px;
+  background: var(--select-soft); pointer-events: none; z-index: 50;
+}
+
+/* ---------- Свойства ---------- */
+.insp {
+  grid-area: insp;
+  background: var(--surface); border-right: 1px solid var(--line);
+  overflow-y: auto; overscroll-behavior: contain;
+}
+.insp.no-track > .panel { display: none; }
+.panel h3 svg.i { width: 15px; height: 15px; color: var(--muted); }
+.range { width: 100%; accent-color: var(--accent); margin: 2px 0; }
+.field > .range-row, .range-row { display: grid; grid-template-columns: 1fr 84px; gap: 8px; align-items: center; }
+.ul-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 0 0 10px; }
+.ul-btns { margin-top: 10px; }
+output { color: var(--text); font-variant-numeric: tabular-nums; }
+.panel { padding: 14px 16px; border-bottom: 1px solid var(--line); }
+.panel h3 { margin: 0 0 10px; font-size: 13px; font-weight: 650; display: flex; align-items: center; gap: 8px; }
+.panel h3 .swatch { width: 10px; height: 10px; border-radius: 2px; }
+.swatch.s { background: var(--start); } .swatch.f { background: var(--finish); } .swatch.p { background: var(--select); }
+.field { display: block; margin-bottom: 10px; }
+.field > span { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.input {
+  width: 100%; height: 32px; padding: 0 9px;
+  border: 1px solid var(--line); border-radius: 6px; background: var(--surface-2);
+  font-variant-numeric: tabular-nums;
+}
+.input:focus { outline: none; border-color: var(--select); box-shadow: 0 0 0 3px var(--select-soft); }
+.input[aria-invalid="true"] { border-color: var(--danger); }
+.input-pre { position: relative; }
+.input-pre > b { position: absolute; left: 9px; top: 50%; transform: translateY(-50%); color: var(--muted); font-weight: 500; font-size: 12px; pointer-events: none; }
+.input-pre > .input { padding-left: 24px; }
+.msg { font-size: 12px; color: var(--muted); margin: -4px 0 10px; }
+.msg.err { color: var(--danger); }
+.msg.sub { margin: 7px 0 0; }
+.issues { margin: 0 0 10px; padding: 8px 10px 8px 26px; border-radius: 6px; background: rgba(210, 58, 43, .08); background: color-mix(in srgb, var(--finish) 9%, transparent); color: var(--danger); font-size: 12.5px; }
+.issues li + li { margin-top: 4px; }
+.cf-list { margin: 0 0 4px; padding-left: 18px; font-size: 13px; max-height: 40vh; overflow-y: auto; }
+.cf-list li + li { margin-top: 6px; }
+.no-track { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 4px; text-align: center; padding: 24px; background: var(--paper); z-index: 2; }
+.no-track h2 { margin: 0; font-size: 18px; }
+.no-track p { margin: 0 0 12px; color: var(--muted); max-width: 42ch; }
+.stats { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 0; font-size: 13px; }
+.stats dt { color: var(--muted); } .stats dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.hint-text { margin: 0; color: var(--muted); font-size: 13px; }
+.btn-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+select.input { padding-right: 4px; }
+
+/* ---------- Меню, диалоги, уведомления ---------- */
+.menu {
+  position: fixed; z-index: 40; min-width: 210px; padding: 5px;
+  background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow);
+}
+.menu button {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  padding: 7px 10px; border: 0; border-radius: 6px; background: none; text-align: left; cursor: pointer;
+}
+.menu button:hover, .menu button:focus-visible { background: var(--hover); outline: none; }
+.menu button:disabled { opacity: .4; cursor: default; background: none; }
+.menu button.danger { color: var(--danger); }
+.menu hr { border: 0; border-top: 1px solid var(--line); margin: 5px 2px; }
+.menu .menu-label { padding: 4px 10px 2px; font-size: 12px; color: var(--muted); }
+
+dialog {
+  border: 1px solid var(--line); border-radius: 12px; padding: 0;
+  background: var(--surface-2); color: var(--text); box-shadow: var(--shadow);
+  width: min(460px, calc(100vw - 24px)); max-height: calc(100dvh - 32px);
+}
+dialog::backdrop { background: rgba(10, 16, 22, .45); }
+.dlg { display: flex; flex-direction: column; max-height: calc(100dvh - 34px); }
+.dlg-head { display: flex; align-items: center; gap: 8px; padding: 14px 16px 6px; }
+.dlg-head h2 { margin: 0; font-size: 16px; flex: 1; }
+.dlg-body { padding: 6px 16px 12px; overflow-y: auto; }
+.dlg-body p { margin: 0 0 10px; }
+.dlg-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 16px 14px; border-top: 1px solid var(--line); }
+#dlgHelp { width: min(640px, calc(100vw - 24px)); }
+#dlgImport { width: min(520px, calc(100vw - 24px)); }
+.kbd-table { width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 14px; }
+.kbd-table td { padding: 5px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+.kbd-table td:first-child { white-space: nowrap; padding-right: 16px; width: 1%; }
+kbd { display: inline-block; min-width: 20px; padding: 1px 6px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; background: var(--surface); font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; text-align: center; }
+.help h3 { font-size: 14px; margin: 16px 0 8px; }
+.help ol, .help ul { margin: 0 0 10px; padding-left: 20px; }
+.help li { margin-bottom: 4px; }
+.imp-src { margin: 8px 0 4px; font-size: 12px; color: var(--muted); }
+.imp-item { display: flex; align-items: center; gap: 10px; padding: 6px 4px; border-radius: 6px; cursor: pointer; }
+.imp-item:hover { background: var(--hover); }
+.imp-item input { width: 16px; height: 16px; accent-color: var(--accent); }
+.imp-item .imp-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.imp-item .imp-meta { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.imp-tools { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; flex-wrap: wrap; }
+.imp-tools label { display: flex; align-items: center; gap: 8px; margin-left: auto; font-size: 13px; }
+.imp-tools select { width: auto; }
+
+.toasts { position: fixed; left: 50%; bottom: 44px; transform: translateX(-50%); z-index: 60; display: flex; flex-direction: column; gap: 8px; align-items: center; pointer-events: none; width: max-content; max-width: calc(100vw - 24px); }
+.toast {
+  pointer-events: auto; display: flex; align-items: center; gap: 12px;
+  padding: 9px 10px 9px 14px; border-radius: 10px;
+  background: var(--text); color: var(--surface-2); box-shadow: var(--shadow); font-size: 13.5px;
+}
+.toast.err { background: var(--danger); color: #fff; }
+.toast .btn { height: 28px; color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.toast .btn:hover { background: rgba(127, 127, 127, .2); }
+
+.scrim { display: none; }
+
+/* ---------- Адаптивность ---------- */
+/* Средние экраны: свойства выезжают слева поверх поля, список треков остаётся справа */
+@media (max-width: 1180px) {
+  .app { grid-template-columns: minmax(0, 1fr) var(--rw); grid-template-areas: "bar bar" "stage side"; }
+  .insp { display: block !important; position: fixed; top: var(--bar-h); left: 0; bottom: 0; width: min(300px, 88vw); z-index: 30; transform: translateX(-100%); visibility: hidden; transition: transform .18s ease, visibility 0s .18s; box-shadow: var(--shadow); }
+  body.show-insp .insp { transform: none; visibility: visible; transition: transform .18s ease; }
+  body.show-insp .scrim, body.show-side .scrim { display: block; position: fixed; inset: var(--bar-h) 0 0 0; z-index: 25; background: rgba(10, 16, 22, .3); }
+}
+/* Телефоны: обе панели — выдвижные */
+@media (max-width: 820px) {
+  .app { grid-template-columns: minmax(0, 1fr); grid-template-areas: "bar" "stage"; }
+  .side { display: block !important; position: fixed; top: var(--bar-h); right: 0; bottom: 0; width: min(300px, 88vw); z-index: 30; transform: translateX(100%); visibility: hidden; transition: transform .18s ease, visibility 0s .18s; box-shadow: var(--shadow); }
+  body.show-side .side { transform: none; visibility: visible; transition: transform .18s ease; }
+  .wide-label { display: none; }
+  .brand-text { display: none; }
+  .bar { gap: 4px; padding: 0 6px; }
+  .toolbar .opt { display: none; }
+}
+@media (max-width: 820px) {
+  .bar .btn { padding: 0 8px; min-width: 32px; }
+  .bar .btn.icon { width: 32px; padding: 0; }
+  .bar .sep { display: none; }
+}
+@media (max-width: 480px) { .brand { display: none; } }
+@media (hover: none) { .trk .more, .grip { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" class="sr-only" aria-hidden="true">
+  <symbol id="i-open" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="i-new" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 11v6M9 14h6"/></symbol>
+  <symbol id="i-import" viewBox="0 0 24 24"><path d="M4 6h11M4 11h11M4 16h7M18 13v8M14 17h8"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
+  <symbol id="i-redo" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.7M12 17h.01"/></symbol>
+  <symbol id="i-select" viewBox="0 0 24 24"><path d="M5 3.5 18.5 11l-6 1.6-2.8 6z"/></symbol>
+  <symbol id="i-draw" viewBox="0 0 24 24"><path d="M4 20l1-4.5L16 4.5l3.5 3.5L8.5 19z"/><path d="m14 7 3.5 3.5"/></symbol>
+  <symbol id="i-hand" viewBox="0 0 24 24"><path d="M8 13V6a1.5 1.5 0 0 1 3 0v5M11 10.5V4.5a1.5 1.5 0 0 1 3 0v6M14 11V6.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-.5a6 6 0 0 1-4.9-2.6L3.4 15.3a1.5 1.5 0 0 1 2.4-1.8L8 15.5"/></symbol>
+  <symbol id="i-tail" viewBox="0 0 24 24"><path d="m3 17 5-6 4 3 8-8"/><path d="M15 6h5v5"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><path d="M4 4h16v16H4zM4 9.3h16M4 14.6h16M9.3 4v16M14.6 4v16"/></symbol>
+  <symbol id="i-snap" viewBox="0 0 24 24"><path d="M4 4h.01M12 4h.01M20 4h.01M4 12h.01M20 12h.01M4 20h.01M12 20h.01M20 20h.01" stroke-width="3"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.2"/></symbol>
+  <symbol id="i-grip" viewBox="0 0 24 24"><path d="M9 5h.01M15 5h.01M9 12h.01M15 12h.01M9 19h.01M15 19h.01"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><path d="M4 5h16v14H4z"/><path d="m4 16 5-5 4 4 2-2 5 5M15.5 9h.01"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><path d="M9 9h11v11H9z"/><path d="M5 15H4V4h11v1"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-panel-l" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM9.5 5v14"/></symbol>
+  <symbol id="i-panel-r" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM14.5 5v14"/></symbol>
+  <symbol id="i-ground" viewBox="0 0 24 24"><path d="M12 3v10M8 9l4 4 4-4M3 18l5-2 4 1 4-2 5 2"/></symbol>
+  <symbol id="i-move" viewBox="0 0 24 24"><path d="M4 12h16M14 6l6 6-6 6"/></symbol>
+</svg>
+
+<div class="app no-doc" id="app">
+  <header class="bar">
+    <button class="btn icon doc-only" id="btnInsp" aria-pressed="true" data-i18n-title="togglePropsTitle"><svg class="i"><use href="#i-panel-l"/></svg></button>
+    <div class="brand">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 23l7-6 5 3 7-10 7 6"/><circle cx="15" cy="20" r="2.4"/></svg>
+      <span class="brand-text">GD Track Editor</span>
+    </div>
+    <div class="file doc-only"><span class="file-name" id="fileName"></span><span class="dirty-dot" id="dirtyDot" data-i18n-title="unsaved" hidden></span></div>
+    <div class="bar-actions">
+      <button class="btn" id="btnOpen" data-i18n-title="openTitle"><svg class="i"><use href="#i-open"/></svg><span class="wide-label" data-i18n="open"></span></button>
+      <button class="btn" id="btnNew" data-i18n-title="newTitle"><svg class="i"><use href="#i-new"/></svg><span class="wide-label" data-i18n="newFile"></span></button>
+      <button class="btn doc-only" id="btnImport" data-i18n-title="importTitle"><svg class="i"><use href="#i-import"/></svg><span class="wide-label" data-i18n="import"></span></button>
+      <span class="sep doc-only"></span>
+      <button class="btn icon doc-only" id="btnUndo" data-i18n-title="undo"><svg class="i"><use href="#i-undo"/></svg></button>
+      <button class="btn icon doc-only" id="btnRedo" data-i18n-title="redo"><svg class="i"><use href="#i-redo"/></svg></button>
+      <button class="btn primary doc-only" id="btnSave" data-i18n-title="saveTitle"><svg class="i"><use href="#i-download"/></svg><span class="wide-label" data-i18n="save"></span></button>
+      <button class="btn icon" id="btnHelp" data-i18n-title="help"><svg class="i"><use href="#i-help"/></svg></button>
+      <button class="btn icon lang-btn" id="btnLang"></button>
+      <button class="btn icon doc-only" id="btnSide" aria-pressed="true" data-i18n-title="toggleTracksTitle"><svg class="i"><use href="#i-panel-r"/></svg></button>
+    </div>
+  </header>
+
+  <main class="stage">
+    <div class="toolbar" role="toolbar" id="toolbar" data-i18n-aria="tools">
+      <button class="btn icon" data-tool="select" data-i18n-title="toolSelect"><svg class="i"><use href="#i-select"/></svg></button>
+      <button class="btn icon" data-tool="draw" data-i18n-title="toolDraw"><svg class="i"><use href="#i-draw"/></svg></button>
+      <button class="btn icon" data-tool="pan" data-i18n-title="toolPan"><svg class="i"><use href="#i-hand"/></svg></button>
+      <span class="sep"></span>
+      <button class="btn icon" id="btnTail" aria-pressed="false" data-i18n-title="tail"><svg class="i"><use href="#i-tail"/></svg></button>
+      <button class="btn icon" id="btnDel" data-i18n-title="delPoints"><svg class="i"><use href="#i-trash"/></svg></button>
+      <span class="sep opt"></span>
+      <button class="btn icon opt" id="btnGrid" aria-pressed="true" data-i18n-title="grid"><svg class="i"><use href="#i-grid"/></svg></button>
+      <button class="btn icon opt" id="btnSnap" aria-pressed="false" data-i18n-title="snap"><svg class="i"><use href="#i-snap"/></svg></button>
+      <span class="tb-spacer"></span>
+      <button class="btn icon" id="btnZoomOut" data-i18n-title="zoomOut"><svg class="i"><use href="#i-minus"/></svg></button>
+      <button class="btn sm zoom-val" id="btnZoom" data-i18n-title="zoomReset">100%</button>
+      <button class="btn icon" id="btnZoomIn" data-i18n-title="zoomIn"><svg class="i"><use href="#i-plus"/></svg></button>
+      <button class="btn icon" id="btnFit" data-i18n-title="fit"><svg class="i"><use href="#i-fit"/></svg></button>
+    </div>
+    <div class="canvas-wrap" id="wrap">
+      <canvas id="cv" tabindex="0" data-i18n-aria="canvas"></canvas>
+      <div class="no-track" id="noTrack" hidden>
+        <h2 data-i18n="noTracks"></h2>
+        <p data-i18n="noTracksText"></p>
+        <button class="btn primary" id="btnAddEasy"><svg class="i"><use href="#i-plus"/></svg><span data-i18n="addToEasy"></span></button>
+      </div>
+      <div class="empty" id="empty">
+        <div class="empty-card">
+          <svg class="empty-art" viewBox="0 0 520 120" aria-hidden="true">
+            <path class="gridl" d="M0 30h520M0 60h520M0 90h520M65 0v120M130 0v120M195 0v120M260 0v120M325 0v120M390 0v120M455 0v120"/>
+            <path d="M6 96l60-4 34-30 40 22 52-46 30 6 46 38 62-60 48 30 56-6 40 34 40-4"/>
+            <path class="pole" d="M100 62V36M434 46V20"/>
+            <path class="flag-s" d="M100 36l16 6-16 6z"/>
+            <path class="flag-f" d="M434 20l16 6-16 6z"/>
+          </svg>
+          <div class="restore" id="restore" hidden>
+            <span id="restoreText"></span>
+            <button class="btn sm outline" id="btnRestore" data-i18n="restore"></button>
+            <button class="btn sm" id="btnDiscard" data-i18n="discard"></button>
+          </div>
+          <h1 data-i18n="emptyTitle"></h1>
+          <p data-i18n="emptyText"></p>
+          <div class="empty-actions">
+            <button class="btn primary" id="btnOpen2"><svg class="i"><use href="#i-open"/></svg><span data-i18n="openMrg"></span></button>
+            <button class="btn outline" id="btnNew2"><svg class="i"><use href="#i-new"/></svg><span data-i18n="createEmpty"></span></button>
+          </div>
+          <p class="note" data-i18n="privacy"></p>
+        </div>
+      </div>
+    </div>
+    <footer class="status" id="status">
+      <span class="hint" id="hint"></span>
+      <span class="coords" id="coords"></span>
+    </footer>
+  </main>
+
+  <aside class="insp" id="insp" data-i18n-aria="props">
+    <section class="panel">
+      <h3 data-i18n="track"></h3>
+      <label class="field"><span data-i18n="trackName"></span>
+        <input class="input" id="inName" autocomplete="off" spellcheck="false" maxlength="40"></label>
+      <p class="msg" id="nameMsg" hidden></p>
+      <label class="field"><span data-i18n="league"></span>
+        <select class="input" id="inLeague"><option value="0">Easy</option><option value="1">Medium</option><option value="2">Pro</option></select></label>
+      <ul class="issues" id="issues" hidden></ul>
+      <dl class="stats" id="stats"></dl>
+    </section>
+    <section class="panel">
+      <h3><span class="swatch s"></span><span data-i18n="start"></span></h3>
+      <div class="row2">
+        <label class="input-pre"><b>X</b><input class="input" id="inSX" type="number" step="1" inputmode="numeric" data-i18n-aria="startX"></label>
+        <label class="input-pre"><b>Y</b><input class="input" id="inSY" type="number" step="1" inputmode="numeric" data-i18n-aria="startY"></label>
+      </div>
+      <p class="msg sub" data-i18n="startHint"></p>
+      <div class="btn-row"><button class="btn sm outline" id="btnGround"><svg class="i"><use href="#i-ground"/></svg><span data-i18n="toGround"></span></button></div>
+    </section>
+    <section class="panel">
+      <h3><span class="swatch f"></span><span data-i18n="finish"></span></h3>
+      <label class="input-pre"><b>X</b><input class="input" id="inFX" type="number" step="1" inputmode="numeric" data-i18n-aria="finishX"></label>
+      <p class="msg sub" data-i18n="finishHint"></p>
+    </section>
+    <section class="panel">
+      <h3><span class="swatch p"></span><span data-i18n="points"></span></h3>
+      <div id="ptNone"><p class="hint-text" data-i18n="ptNone"></p></div>
+      <div id="ptOne" hidden>
+        <p class="msg" id="ptIdx"></p>
+        <div class="row2">
+          <label class="input-pre"><b>X</b><input class="input" id="inPX" type="number" step="1" inputmode="numeric" data-i18n-aria="pointX"></label>
+          <label class="input-pre"><b>Y</b><input class="input" id="inPY" type="number" step="1" inputmode="numeric" data-i18n-aria="pointY"></label>
+        </div>
+      </div>
+      <div id="ptMany" hidden><p class="hint-text" id="ptCount"></p></div>
+      <div class="btn-row" id="ptBtns" hidden>
+        <button class="btn sm outline danger" id="btnDel2"><svg class="i"><use href="#i-trash"/></svg><span data-i18n="delete"></span></button>
+      </div>
+    </section>
+    <section class="panel" id="ulPanel">
+      <h3><svg class="i"><use href="#i-image"/></svg><span data-i18n="ulTitle"></span></h3>
+      <div id="ulEmpty">
+        <p class="hint-text" data-i18n="ulHint"></p>
+        <div class="btn-row"><button class="btn sm outline" id="ulLoad"><svg class="i"><use href="#i-image"/></svg><span data-i18n="ulLoad"></span></button></div>
+      </div>
+      <div id="ulCtl" hidden>
+        <p class="msg ul-name" id="ulName"></p>
+        <label class="field"><span><span data-i18n="ulOpacity"></span> <output id="ulAOut"></output></span>
+          <input type="range" class="range" id="ulA" min="5" max="100" step="1"></label>
+        <label class="field"><span data-i18n="ulScale"></span>
+          <span class="range-row"><input type="range" class="range" id="ulSR" min="0" max="1000" step="1" data-i18n-aria="ulScale"><input class="input" id="ulS" type="number" min="1" max="5000" step="0.1" inputmode="decimal" data-i18n-aria="ulScale"></span></label>
+        <div class="row2">
+          <label class="input-pre"><b>X</b><input class="input" id="ulX" type="number" step="1" inputmode="numeric" data-i18n-aria="ulPosX"></label>
+          <label class="input-pre"><b>Y</b><input class="input" id="ulY" type="number" step="1" inputmode="numeric" data-i18n-aria="ulPosY"></label>
+        </div>
+        <div class="btn-row ul-btns">
+          <button class="btn sm outline" id="ulMove" aria-pressed="false" data-i18n="ulMove"></button>
+          <button class="btn sm outline" id="ulFit" data-i18n="ulFit"></button>
+          <button class="btn sm outline" id="ulVis"></button>
+          <button class="btn sm outline" id="ulReplace" data-i18n="ulReplace"></button>
+          <button class="btn sm outline danger" id="ulDel" data-i18n="ulRemove"></button>
+        </div>
+        <p class="msg sub" data-i18n="ulNote"></p>
+      </div>
+    </section>
+  </aside>
+  <aside class="side" id="side" data-i18n-aria="tracks"></aside>
+  <div class="scrim" id="scrim"></div>
+</div>
+
+<input type="file" id="fileOpen" hidden>
+<input type="file" id="fileImport" multiple hidden>
+<input type="file" id="ulFile" accept="image/png,image/jpeg,image/gif,image/webp,image/bmp" hidden>
+
+<dialog id="dlgConfirm">
+  <form method="dialog" class="dlg">
+    <div class="dlg-head"><h2 id="cfTitle"></h2></div>
+    <div class="dlg-body"><p id="cfText"></p><ul class="cf-list" id="cfList" hidden></ul></div>
+    <div class="dlg-foot">
+      <button type="button" class="btn outline" id="cfCancel"></button>
+      <button class="btn primary" value="ok" id="cfOk"></button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlgImport">
+  <form method="dialog" class="dlg">
+    <div class="dlg-head"><h2 data-i18n="importHead"></h2></div>
+    <div class="dlg-body">
+      <div class="imp-tools">
+        <button type="button" class="btn sm outline" id="impAll" data-i18n="selectAll"></button>
+        <label><span data-i18n="importTo"></span>
+          <select class="input" id="impTarget">
+            <option value="-1" data-i18n="asInFile"></option>
+            <option value="0">Easy</option><option value="1">Medium</option><option value="2">Pro</option>
+          </select></label>
+      </div>
+      <div id="impList"></div>
+    </div>
+    <div class="dlg-foot">
+      <button type="button" class="btn outline" id="impCancel" data-i18n="cancel"></button>
+      <button class="btn primary" value="ok" id="impOk"></button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlgHelp">
+  <form method="dialog" class="dlg">
+    <div class="dlg-head"><h2 data-i18n="helpHead"></h2>
+      <button class="btn icon" value="close" data-i18n-title="close"><svg class="i"><use href="#i-x"/></svg></button></div>
+    <div class="dlg-body help" id="helpBody"></div>
+  </form>
+</dialog>
+
+<div class="menu" id="menu" role="menu" hidden></div>
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+<script>/* ===== Формат levels.mrg (Gravity Defied) =====
+ * Все числа big-endian.
+ * Заголовок: 3 лиги (Easy, Medium, Pro), в каждой:
+ *   int32 count; count раз: int32 offset, имя (байты), 0x00
+ * Блок трека (по offset от начала файла):
+ *   byte 0x33 (или 0x32 + 20 служебных байт — вариант, который тоже понимает игра)
+ *   int32 startX, startY, finishX, finishY   — фиксированная точка, value << 13
+ *   int16 pointsCount (знаковый! максимум 32767)
+ *   int32 x0, y0                              — первая точка
+ *   далее pointsCount-1 точек: int8 dx, int8 dy (приращения)
+ *     либо dx = -1 (0xFF) → int32 x, int32 y (абсолютная точка)
+ * Ось Y направлена вверх.
+ */
+const MRG = (() => {
+  'use strict';
+
+  const LEAGUES = 3;
+  const SCALE = 8192;            // 1 << 13: множитель старта/финиша
+  const MAX_POINTS = 32767;      // int16 со знаком
+  const MAX_NAME_BYTES = 40;
+  const MAX_FILE_BYTES = 16 * 1024 * 1024;
+  const MAX_TRACKS_PER_LEAGUE = 10000;
+  const MAX_RAW_NAME = 255;
+  const MAX_TOTAL_POINTS = 2000000; // защита от «zip-бомбы»: много записей на один огромный трек      // защита от «бесконечного» имени в битом файле
+  const INT32_MIN = -2147483648, INT32_MAX = 2147483647;
+
+  class MrgError extends Error {
+    constructor(code, args) { super(code); this.code = code; this.args = args || {}; }
+  }
+
+  /* ---------- Windows-1251 ---------- */
+  const decoder = new TextDecoder('windows-1251', { fatal: false });
+  const encodeMap = new Map();
+  {
+    // Печатные байты 0x20–0xFF, кроме DEL (0x7F). Управляющие символы в имени недопустимы.
+    for (let b = 0x20; b <= 0xFF; b++) {
+      if (b === 0x7F) continue;
+      const ch = decoder.decode(Uint8Array.of(b));
+      if (ch.length === 1 && ch !== '\uFFFD' && ch.charCodeAt(0) >= 0x20 && !(ch.charCodeAt(0) >= 0x7F && ch.charCodeAt(0) < 0xA0) && !encodeMap.has(ch)) encodeMap.set(ch, b);
+    }
+  }
+  const decodeName = (bytes) => decoder.decode(bytes);
+
+  /** Проверяет и кодирует имя. Возвращает {bytes} или {error, chars}. */
+  function encodeName(str) {
+    const clean = String(str).normalize('NFC');
+    if (!clean.trim()) return { error: 'nameEmpty' };
+    const out = [];
+    const bad = new Set();
+    for (const ch of clean) {
+      const b = encodeMap.get(ch);
+      if (b === undefined) bad.add(ch); else out.push(b);
+    }
+    if (bad.size) return { error: 'nameChars', chars: [...bad].join(' ') };
+    if (out.length > MAX_NAME_BYTES) return { error: 'nameLong', max: MAX_NAME_BYTES };
+    return { bytes: Uint8Array.from(out) };
+  }
+
+  /* ---------- Чтение ---------- */
+  class Reader {
+    constructor(buf, pos) { this.dv = new DataView(buf); this.u8 = new Uint8Array(buf); this.p = pos | 0; this.n = buf.byteLength; }
+    need(k, where) { if (this.p < 0 || this.p + k > this.n) throw new MrgError('eof', { where, pos: this.p }); }
+    i8(w) { this.need(1, w); return this.dv.getInt8(this.p++); }
+    u8v(w) { this.need(1, w); return this.u8[this.p++]; }
+    i16(w) { this.need(2, w); const v = this.dv.getInt16(this.p); this.p += 2; return v; }
+    i32(w) { this.need(4, w); const v = this.dv.getInt32(this.p); this.p += 4; return v; }
+    bytes(k, w) { this.need(k, w); const v = this.u8.slice(this.p, this.p + k); this.p += k; return v; }
+  }
+
+  function parseTrack(buf, off, name) {
+    const r = new Reader(buf, off);
+    const where = name;
+    if (off < 0 || off >= r.n) throw new MrgError('badOffset', { name, off });
+    const mark = r.u8v(where);
+    let extra = null;
+    if (mark === 0x32) extra = r.bytes(20, where);
+    else if (mark !== 0x33) throw new MrgError('badMark', { name, off, mark });
+    const sx = r.i32(where), sy = r.i32(where), fx = r.i32(where), fy = r.i32(where);
+    const count = r.i16(where);
+    if (count < 1) throw new MrgError('badCount', { name, count });
+    const xs = new Int32Array(count), ys = new Int32Array(count);
+    let x = r.i32(where), y = r.i32(where);
+    xs[0] = x; ys[0] = y;
+    for (let i = 1; i < count; i++) {
+      const dx = r.i8(where);
+      if (dx === -1) { x = r.i32(where); y = r.i32(where); }
+      else { x = (x + dx) | 0; y = (y + r.i8(where)) | 0; }
+      xs[i] = x; ys[i] = y;
+    }
+    const raw = new Uint8Array(buf, off, r.p - off).slice();
+    return { state: { sx, sy, fx, fy, mark, extra, xs, ys }, raw };
+  }
+
+  /** Разбирает levels.mrg. Возвращает {leagues:[[{name,nameBytes,state,raw}]], warnings:[]} */
+  function parse(buf) {
+    if (!(buf instanceof ArrayBuffer)) throw new MrgError('notBuffer');
+    if (buf.byteLength > MAX_FILE_BYTES) throw new MrgError('tooBig');
+    if (buf.byteLength < 12) throw new MrgError('tooSmall');
+    const r = new Reader(buf, 0);
+    const entries = [];
+    for (let L = 0; L < LEAGUES; L++) {
+      const count = r.i32('header');
+      if (count < 0 || count > MAX_TRACKS_PER_LEAGUE) throw new MrgError('badLeagueCount', { league: L, count });
+      for (let i = 0; i < count; i++) {
+        const off = r.i32('header');
+        const start = r.p;
+        while (true) {
+          r.need(1, 'header');
+          if (r.u8[r.p] === 0) break;
+          if (r.p - start >= MAX_RAW_NAME) throw new MrgError('badName', { league: L, index: i });
+          r.p++;
+        }
+        const nameBytes = r.u8.slice(start, r.p);
+        r.p++; // завершающий 0
+        entries.push({ league: L, off, nameBytes });
+      }
+    }
+    const headerEnd = r.p;
+    const leagues = [[], [], []];
+    const warnings = [];
+    let totalPoints = 0;
+    for (const e of entries) {
+      const name = decodeName(e.nameBytes);
+      if (e.off < headerEnd) throw new MrgError('badOffset', { name, off: e.off });
+      const t = parseTrack(buf, e.off, name);
+      totalPoints += t.state.xs.length;
+      if (totalPoints > MAX_TOTAL_POINTS) throw new MrgError('tooManyPoints', { max: MAX_TOTAL_POINTS });
+      if (t.state.xs.length < 2) warnings.push({ code: 'onePoint', name });
+      leagues[e.league].push({ name, nameBytes: e.nameBytes, state: t.state, raw: t.raw });
+    }
+    return { leagues, warnings };
+  }
+
+  /* ---------- Запись ---------- */
+  function encodeTrack(s, name) {
+    const n = s.xs.length;
+    if (n < 2) throw new MrgError('saveFewPoints', { name });
+    if (n > MAX_POINTS) throw new MrgError('saveManyPoints', { name, max: MAX_POINTS });
+    const head = 1 + (s.mark === 0x32 ? 20 : 0) + 16 + 2 + 8;
+    // Худший случай: каждая точка абсолютная (9 байт)
+    const out = new Uint8Array(head + (n - 1) * 9);
+    const dv = new DataView(out.buffer);
+    let p = 0;
+    out[p++] = s.mark === 0x32 ? 0x32 : 0x33;
+    if (s.mark === 0x32) { out.set(s.extra || new Uint8Array(20), p); p += 20; }
+    for (const v of [s.sx, s.sy, s.fx, s.fy]) { dv.setInt32(p, v); p += 4; }
+    dv.setInt16(p, n); p += 2;
+    dv.setInt32(p, s.xs[0]); dv.setInt32(p + 4, s.ys[0]); p += 8;
+    for (let i = 1; i < n; i++) {
+      const dx = s.xs[i] - s.xs[i - 1], dy = s.ys[i] - s.ys[i - 1];
+      if (dx >= -128 && dx <= 127 && dx !== -1 && dy >= -128 && dy <= 127) {
+        dv.setInt8(p++, dx); dv.setInt8(p++, dy);
+      } else {
+        out[p++] = 0xFF;
+        dv.setInt32(p, s.xs[i]); dv.setInt32(p + 4, s.ys[i]); p += 8;
+      }
+    }
+    return out.slice(0, p);
+  }
+
+  /** tracks: [[{nameBytes, bytes}], …] (3 лиги) → Uint8Array */
+  function build(leagues) {
+    let headerSize = 0;
+    for (const lg of leagues) {
+      headerSize += 4;
+      for (const t of lg) headerSize += 4 + t.nameBytes.length + 1;
+    }
+    let total = headerSize;
+    for (const lg of leagues) for (const t of lg) total += t.bytes.length;
+    if (total > INT32_MAX) throw new MrgError('tooBig');
+    const out = new Uint8Array(total);
+    const dv = new DataView(out.buffer);
+    let p = 0, data = headerSize;
+    for (const lg of leagues) {
+      dv.setInt32(p, lg.length); p += 4;
+      for (const t of lg) {
+        dv.setInt32(p, data); p += 4;
+        out.set(t.nameBytes, p); p += t.nameBytes.length;
+        out[p++] = 0;
+        out.set(t.bytes, data); data += t.bytes.length;
+      }
+    }
+    return out;
+  }
+
+  /* ---------- .lev (поток приращений без заголовка, формат старого редактора) ---------- */
+  function parseLev(buf) {
+    if (buf.byteLength > MAX_FILE_BYTES) throw new MrgError('tooBig');
+    const r = new Reader(buf, 0);
+    const xs = [0], ys = [0];
+    let x = 0, y = 0;
+    while (r.p < r.n) {
+      if (xs.length >= MAX_POINTS) throw new MrgError('levManyPoints', { max: MAX_POINTS });
+      const dx = r.i8('lev');
+      if (dx === -1) { x = r.i32('lev'); y = r.i32('lev'); }
+      else {
+        if (r.p >= r.n) break;           // оборванный последний байт — игнорируем
+        x = (x + dx) | 0; y = (y + r.i8('lev')) | 0;
+      }
+      xs.push(x); ys.push(y);
+    }
+    if (xs.length < 2) throw new MrgError('levEmpty');
+    return { xs: Int32Array.from(xs), ys: Int32Array.from(ys) };
+  }
+
+  const toFixed = (v) => Math.max(INT32_MIN, Math.min(INT32_MAX, Math.round(v * SCALE)));
+  const fromFixed = (raw) => raw / SCALE;
+
+  /** Индекс точки, у которой игра ставит флаг (первая точка с x ≥ X). */
+  function flagIndex(xs, rawX) {
+    const X = rawX / SCALE;
+    let i = 0;
+    while (i < xs.length - 1 && xs[i] < X) i++;
+    return i;
+  }
+
+  return {
+    LEAGUES, SCALE, MAX_POINTS, MAX_NAME_BYTES, MAX_FILE_BYTES, INT32_MIN, INT32_MAX,
+    MrgError, parse, parseTrack, encodeTrack, build, parseLev,
+    encodeName, decodeName, toFixed, fromFixed, flagIndex,
+  };
+})();
+
+if (typeof module !== 'undefined' && module.exports) module.exports = MRG;
+
+/* ===== Подложка: картинка под треком, чтобы обводить трассу по фото =====
+ * Отдельный модуль. Редактор подключает его несколькими хуками:
+ * draw(ctx) — рисование, pointerDown/Move/Up и wheel — перемещение и масштаб,
+ * sync() — обновить панель, clear() — сбросить при открытии файла, loadFile(file) — загрузить картинку.
+ * Картинка хранится только в памяти вкладки, отдельно для каждого трека, и не попадает в levels.mrg.
+ */
+const Underlay = (() => {
+  'use strict';
+  const MAX_BYTES = 40 * 1024 * 1024;
+  const MAX_PIXELS = 120e6;     // больше — отказ: декодирование само по себе съест сотни мегабайт
+  const KEEP_PIXELS = 24e6;     // больше — уменьшаем при загрузке (≈96 МБ в памяти), для обводки этого хватает
+  const MAX_SIDE = 16384;       // предел сторон растра в браузерах
+  const S_MIN = 0.01, S_MAX = 50;          // единиц трассы на пиксель картинки (1%…5000%)
+  const LOG_MIN = Math.log(S_MIN), LOG_MAX = Math.log(S_MAX);
+
+  const STR = {
+    ru: {
+      ulTitle: 'Подложка', ulHint: 'Картинка под трассой, чтобы обводить трек по фото или скриншоту.',
+      ulLoad: 'Загрузить картинку', ulReplace: 'Заменить', ulOpacity: 'Прозрачность', ulScale: 'Масштаб, %',
+      ulMove: 'Двигать картинку', ulFit: 'По размеру трека', ulHide: 'Скрыть', ulShow: 'Показать', ulRemove: 'Убрать',
+      ulNote: 'Картинку видите только вы, в файл уровней она не попадает. Alt + колесо над полем меняет её масштаб.',
+      ulBad: 'Не удалось открыть картинку {name}. Подойдут PNG, JPG, WebP, GIF, BMP.', ulBig: 'Файл картинки больше 40 МБ.',
+      ulHuge: 'Картинка {w} × {h} слишком большая (больше 120 мегапикселей). Уменьшите её в редакторе изображений.',
+      ulReduced: 'уменьшена до {w} × {h}',
+      ulNoTrack: 'Сначала выберите трек.', ulHintMove: 'Тяните картинку мышью. Alt + колесо — её масштаб. Выключите «Двигать картинку», чтобы снова править трассу.',
+      ulPosX: 'Подложка, X', ulPosY: 'Подложка, Y',
+    },
+    en: {
+      ulTitle: 'Underlay', ulHint: 'An image under the track so you can trace a track from a photo or screenshot.',
+      ulLoad: 'Load image', ulReplace: 'Replace', ulOpacity: 'Opacity', ulScale: 'Scale, %',
+      ulMove: 'Move image', ulFit: 'Fit to track', ulHide: 'Hide', ulShow: 'Show', ulRemove: 'Remove',
+      ulNote: 'Only you see the image; it is not written to the levels file. Alt + wheel over the canvas scales it.',
+      ulBad: 'Could not open image {name}. PNG, JPG, WebP, GIF and BMP work.', ulBig: 'The image file is larger than 40 MB.',
+      ulHuge: 'The image is {w} × {h}, over 120 megapixels. Shrink it in an image editor first.',
+      ulReduced: 'reduced to {w} × {h}',
+      ulNoTrack: 'Select a track first.', ulHintMove: 'Drag the image. Alt + wheel scales it. Turn off “Move image” to edit the track again.',
+      ulPosX: 'Underlay X', ulPosY: 'Underlay Y',
+    },
+  };
+
+  /** Размер картинки по заголовку файла, без декодирования. null — формат не поддерживается. */
+  function sniffSize(b) {
+    const dv = new DataView(b.buffer, b.byteOffset, b.byteLength), n = b.length;
+    const ascii = (o, s) => o + s.length <= n && [...s].every((c, i) => b[o + i] === c.charCodeAt(0));
+    if (n >= 24 && b[0] === 0x89 && ascii(1, 'PNG')) return { w: dv.getUint32(16), h: dv.getUint32(20) };
+    if (n >= 10 && (ascii(0, 'GIF87a') || ascii(0, 'GIF89a'))) return { w: dv.getUint16(6, true), h: dv.getUint16(8, true) };
+    if (n >= 26 && ascii(0, 'BM')) return { w: Math.abs(dv.getInt32(18, true)), h: Math.abs(dv.getInt32(22, true)) };
+    if (n >= 30 && ascii(0, 'RIFF') && ascii(8, 'WEBP')) {
+      if (ascii(12, 'VP8 ')) return { w: dv.getUint16(26, true) & 0x3fff, h: dv.getUint16(28, true) & 0x3fff };
+      if (ascii(12, 'VP8L')) return { w: 1 + (((b[22] & 0x3f) << 8) | b[21]), h: 1 + (((b[24] & 0xf) << 10) | (b[23] << 2) | ((b[22] & 0xc0) >> 6)) };
+      if (ascii(12, 'VP8X')) return { w: 1 + (b[24] | (b[25] << 8) | (b[26] << 16)), h: 1 + (b[27] | (b[28] << 8) | (b[29] << 16)) };
+      return null;
+    }
+    if (n >= 4 && b[0] === 0xff && b[1] === 0xd8) {
+      let p = 2;
+      while (p + 9 < n) {
+        if (b[p] !== 0xff) { p++; continue; }
+        const m = b[p + 1];
+        if (m === 0xff) { p++; continue; }
+        if (m === 0xd8 || m === 0x01 || (m >= 0xd0 && m <= 0xd7)) { p += 2; continue; }
+        const len = dv.getUint16(p + 2);
+        if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return { w: dv.getUint16(p + 7), h: dv.getUint16(p + 5) };
+        if (len < 2) return null;
+        p += 2 + len;
+      }
+      return null;
+    }
+    return null;
+  }
+
+  function create(api) {
+    // api: { t, toast, redraw, onModeChange, trackId(), view, SX, SY, WX, WY, trackBounds() }
+    const $ = (id) => document.getElementById(id);
+    const store = new Map(); // trackId → { img, name, w, h, x, y, s, a, on }
+    let moveMode = false, drag = null;
+    const cur = () => store.get(api.trackId());
+
+    function draw(ctx) {
+      const u = cur();
+      if (!u || !u.on) return;
+      const v = api.view, { W, H } = api.size();
+      // Полный прямоугольник картинки на экране
+      const dx = api.SX(u.x), dy = api.SY(u.y), dw = u.w * u.s * v.z, dh = u.h * u.s * v.z;
+      // Рисуем только видимую часть: при сильном увеличении целевой прямоугольник огромный
+      const x0 = Math.max(dx, 0), y0 = Math.max(dy, 0), x1 = Math.min(dx + dw, W), y1 = Math.min(dy + dh, H);
+      if (x1 <= x0 || y1 <= y0) return;
+      const kx = u.bw / dw, ky = u.bh / dh;
+      ctx.save();
+      ctx.globalAlpha = u.a;
+      ctx.imageSmoothingEnabled = dw / u.bw < 4; // при сильном увеличении видны пиксели — так точнее обводить
+      ctx.imageSmoothingQuality = 'medium';
+      ctx.drawImage(u.img, (x0 - dx) * kx, (y0 - dy) * ky, (x1 - x0) * kx, (y1 - y0) * ky, x0, y0, x1 - x0, y1 - y0);
+      ctx.restore();
+    }
+
+    function fitToTrack(u) {
+      const b = api.trackBounds();
+      if (!b) return;
+      const width = Math.max(100, b.x1 - b.x0);
+      u.s = clampS(width / u.w);
+      u.x = Math.round(b.x0);
+      u.y = Math.round((b.y0 + b.y1) / 2 + (u.h * u.s) / 2);
+    }
+    const clampS = (s) => Math.max(S_MIN, Math.min(S_MAX, s));
+
+    /** Декодирует картинку в ImageBitmap не больше KEEP_PIXELS; при необходимости уменьшает. */
+    async function decode(file, size) {
+      const f = Math.min(1, Math.sqrt(KEEP_PIXELS / (size.w * size.h)), MAX_SIDE / size.w, MAX_SIDE / size.h);
+      const tw = Math.max(1, Math.round(size.w * f)), th = Math.max(1, Math.round(size.h * f));
+      let bmp = null;
+      if (typeof createImageBitmap === 'function') {
+        try { bmp = await createImageBitmap(file, f < 1 ? { resizeWidth: tw, resizeHeight: th, resizeQuality: 'high' } : undefined); } catch { bmp = null; }
+      }
+      if (!bmp) { // запасной путь для старых браузеров
+        const url = URL.createObjectURL(file);
+        try {
+          const img = new Image(); img.decoding = 'async'; img.src = url; await img.decode();
+          bmp = img;
+        } finally { URL.revokeObjectURL(url); }
+      }
+      const bw = bmp.width || bmp.naturalWidth, bh = bmp.height || bmp.naturalHeight;
+      if (bw * bh > KEEP_PIXELS * 1.05) { // браузер проигнорировал resize — уменьшаем сами
+        const c = document.createElement('canvas'); c.width = tw; c.height = th;
+        const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(bmp, 0, 0, tw, th);
+        if (bmp.close) bmp.close();
+        bmp = typeof createImageBitmap === 'function' ? await createImageBitmap(c) : c;
+      }
+      return bmp;
+    }
+    const release = (u) => { if (u && u.img && u.img.close) u.img.close(); };
+
+    async function loadFile(file) {
+      const id = api.trackId();
+      if (id == null) { api.toast(api.t('ulNoTrack'), { error: true }); return; }
+      if (file.size > MAX_BYTES) { api.toast(api.t('ulBig'), { error: true }); return; }
+      let size = null;
+      try { size = sniffSize(new Uint8Array(await file.slice(0, 1 << 20).arrayBuffer())); } catch { size = null; }
+      if (!size || !size.w || !size.h) { api.toast(api.t('ulBad', { name: file.name }), { error: true }); return; }
+      if (size.w * size.h > MAX_PIXELS) { api.toast(api.t('ulHuge', { w: size.w, h: size.h }), { error: true, long: true }); return; }
+      let img;
+      try { img = await decode(file, size); } catch { img = null; }
+      if (!img || !(img.width || img.naturalWidth)) { api.toast(api.t('ulBad', { name: file.name }), { error: true }); return; }
+      const prev = store.get(id);
+      // s — единиц трассы на пиксель ИСХОДНОЙ картинки; w/h — её исходный размер, bw/bh — размер растра в памяти
+      const u = { img, name: file.name, w: size.w, h: size.h, bw: img.width || img.naturalWidth, bh: img.height || img.naturalHeight,
+        x: 0, y: 0, s: 1, a: prev ? prev.a : 0.5, on: true };
+      if (prev) { u.x = prev.x; u.y = prev.y; u.s = clampS((prev.w * prev.s) / u.w); } else fitToTrack(u);
+      release(prev);
+      store.set(id, u);
+      sync(); api.redraw();
+    }
+
+    /* ---------- ввод мышью ---------- */
+    function pointerDown(p, e) {
+      const u = cur();
+      if (!moveMode || !u || e.button !== 0) return false;
+      drag = { sx: p.x, sy: p.y, x: u.x, y: u.y };
+      return true;
+    }
+    function pointerMove(p) {
+      const u = cur();
+      if (!drag || !u) return false;
+      u.x = Math.round(drag.x + (p.x - drag.sx) / api.view.z);
+      u.y = Math.round(drag.y - (p.y - drag.sy) / api.view.z);
+      syncValues(); api.redraw();
+      return true;
+    }
+    function pointerUp() { if (!drag) return false; drag = null; return true; }
+    function wheel(e, p) {
+      const u = cur();
+      if (!u || !u.on || !e.altKey) return false;
+      const f = Math.exp(-Math.max(-300, Math.min(300, e.deltaY)) * 0.0015);
+      const wx = api.WX(p.x), wy = api.WY(p.y);
+      const s2 = clampS(u.s * f), k = s2 / u.s;
+      u.x = Math.round(wx - (wx - u.x) * k); u.y = Math.round(wy - (wy - u.y) * k); u.s = s2;
+      syncValues(); api.redraw();
+      return true;
+    }
+
+    /* ---------- панель ---------- */
+    const pct = (s) => Math.round(s * 1000) / 10;
+    function syncValues() {
+      const u = cur(); if (!u) return;
+      const set = (el, v) => { if (document.activeElement !== el) el.value = v; };
+      set($('ulA'), Math.round(u.a * 100)); $('ulAOut').textContent = Math.round(u.a * 100) + '%';
+      set($('ulS'), pct(u.s)); set($('ulSR'), Math.round(((Math.log(u.s) - LOG_MIN) / (LOG_MAX - LOG_MIN)) * 1000));
+      set($('ulX'), u.x); set($('ulY'), u.y);
+    }
+    function sync() {
+      const u = cur();
+      if (!u && moveMode) setMove(false);
+      $('ulEmpty').hidden = !!u; $('ulCtl').hidden = !u;
+      if (!u) return;
+      $('ulName').textContent = `${u.name} — ${u.w} × ${u.h}` + (u.bw !== u.w ? ` (${api.t('ulReduced', { w: u.bw, h: u.bh })})` : '');
+      $('ulName').title = $('ulName').textContent;
+      $('ulVis').textContent = api.t(u.on ? 'ulHide' : 'ulShow');
+      syncValues();
+    }
+    function setMove(on) {
+      moveMode = on; drag = null;
+      $('ulMove').setAttribute('aria-pressed', String(on));
+      api.onModeChange();
+    }
+    function edit(fn) { const u = cur(); if (!u) return; fn(u); syncValues(); api.redraw(); }
+
+    const pick = () => { $('ulFile').value = ''; $('ulFile').click(); };
+    $('ulLoad').onclick = pick; $('ulReplace').onclick = pick;
+    $('ulFile').addEventListener('change', (e) => { const f = e.target.files[0]; if (f) loadFile(f); });
+    $('ulA').addEventListener('input', (e) => edit((u) => { u.a = Math.max(0.05, Math.min(1, e.target.value / 100)); }));
+    $('ulSR').addEventListener('input', (e) => edit((u) => { u.s = clampS(Math.exp(LOG_MIN + (e.target.value / 1000) * (LOG_MAX - LOG_MIN))); }));
+    $('ulS').addEventListener('change', (e) => edit((u) => { const v = Number(e.target.value); if (Number.isFinite(v) && v > 0) u.s = clampS(v / 100); }));
+    $('ulX').addEventListener('change', (e) => edit((u) => { const v = Number(e.target.value); if (Number.isFinite(v)) u.x = Math.round(Math.max(-1e7, Math.min(1e7, v))); }));
+    $('ulY').addEventListener('change', (e) => edit((u) => { const v = Number(e.target.value); if (Number.isFinite(v)) u.y = Math.round(Math.max(-1e7, Math.min(1e7, v))); }));
+    $('ulFit').onclick = () => edit(fitToTrack);
+    $('ulVis').onclick = () => { edit((u) => { u.on = !u.on; }); sync(); };
+    $('ulMove').onclick = () => setMove(!moveMode);
+    $('ulDel').onclick = () => { release(store.get(api.trackId())); store.delete(api.trackId()); sync(); api.redraw(); };
+
+    return {
+      draw, loadFile, sync, pointerDown, pointerMove, pointerUp, wheel,
+      moveMode: () => moveMode && !!cur(),
+      clear() { for (const u of store.values()) release(u); store.clear(); setMove(false); sync(); },
+    };
+  }
+
+  return { create, STR };
+})();
+
+(() => {
+  'use strict';
+  const M = MRG;
+  const $ = (id) => document.getElementById(id);
+  const LEAGUE_NAMES = ['Easy', 'Medium', 'Pro'];
+  const LS_LANG = 'gdte.lang', LS_AUTOSAVE = 'gdte.autosave.v1', LS_PREFS = 'gdte.prefs.v1';
+  const HISTORY_LIMIT = 400;
+  const MIN_Z = 0.004, MAX_Z = 64;
+  const BIKE_W = 52, BIKE_H = 30;
+  const GROUND_GAP = 18; // во всех 30 оригинальных уровнях старт на 15–30 (чаще 18) единиц выше трассы // габариты мотоцикла в единицах трассы (по модельке старого редактора)
+
+  /* =================== Тексты =================== */
+  const STR = {
+    ru: {
+      open: 'Открыть', openTitle: 'Открыть levels.mrg (Ctrl+O)', openMrg: 'Открыть levels.mrg',
+      newFile: 'Новый', newTitle: 'Создать новый файл уровней',
+      import: 'Импорт', importTitle: 'Добавить треки из другого .mrg или .lev',
+      save: 'Скачать', saveTitle: 'Скачать файл уровней (Ctrl+S)',
+      undo: 'Отменить (Ctrl+Z)', redo: 'Повторить (Ctrl+Shift+Z)', help: 'Справка и горячие клавиши (?)',
+      tracks: 'Треки', props: 'Свойства', tools: 'Инструменты', unsaved: 'Есть нескачанные изменения',
+      toolSelect: 'Выбор и перемещение (V)', toolDraw: 'Рисование трассы (P)', toolPan: 'Рука — двигать вид (H)',
+      tail: 'Тянуть вместе с хвостом: двигаются все точки правее (T или Alt при перетаскивании)',
+      delPoints: 'Удалить выбранные точки (Del)', grid: 'Сетка (G)', snap: 'Привязка к сетке (S)',
+      zoomIn: 'Приблизить (+)', zoomOut: 'Отдалить (−)', zoomReset: 'Масштаб 100%', fit: 'Показать трек целиком (F)',
+      canvas: 'Поле редактирования трека',
+      emptyTitle: 'Редактор трасс Gravity Defied',
+      emptyText: 'Откройте levels.mrg из игры, чтобы менять треки, их порядок и лиги, или начните с чистого файла. Готовый результат скачивается одним файлом.',
+      createEmpty: 'Начать с чистого файла',
+      privacy: 'Файл обрабатывается прямо в браузере и никуда не отправляется. Можно перетащить его в это окно.',
+      restoreText: 'Есть незавершённая работа: «{name}», {time}.', restore: 'Восстановить', discard: 'Удалить',
+      track: 'Трек', trackName: 'Название', league: 'Сложность', start: 'Старт (мотоцикл)', finish: 'Финиш', points: 'Точки',
+      startX: 'Старт, X', startY: 'Старт, Y', finishX: 'Финиш, X', pointX: 'Точка, X', pointY: 'Точка, Y',
+      startHint: 'Мотоцикл появляется здесь и падает на трассу.',
+      finishHint: 'Игра ставит флаг на первую точку, у которой X не меньше этого значения.',
+      ptNone: 'Кликните по точке, чтобы выбрать. Двойной клик по линии добавляет точку, рамка выделяет несколько.',
+      ptIdx: 'Точка {i} из {n}', ptCount: 'Выбрано точек: {n}', delete: 'Удалить',
+      stPoints: 'Точек', stWidth: 'Ширина', stHeight: 'Высота', stBytes: 'Размер',
+      bytes: '{n} Б', nameEmpty: 'Название не может быть пустым.', nameLong: 'Не длиннее {max} символов.',
+      nameChars: 'Недопустимые символы: {chars}', nameNonAscii: 'Кириллицу показывают не все версии игры; латиница надёжнее.',
+      emptyLeague: 'Пусто. Перетащите сюда трек или нажмите +.', addTrack: 'Добавить трек в {league}',
+      actions: 'Действия с треком', duplicate: 'Дублировать', moveUp: 'Переместить выше', moveDown: 'Переместить ниже',
+      moveTo: 'Перенести в лигу', exportPng: 'Скачать картинку PNG', deleteTrack: 'Удалить трек',
+      newTrackName: 'Track {n}',
+      hintSelect: 'Перетаскивайте точки, флаг финиша и мотоцикл. Двойной клик по линии — новая точка. Shift — выбор нескольких точек.',
+      hintDraw: 'Клик — новая точка в конце трассы. Клик по первой точке — рисовать с начала. Shift — угол кратен 15°. Esc — готово.',
+      hintDrawStart: 'Рисование с начала трассы. Клик по последней точке — вернуться к концу. Esc — готово.',
+      hintPan: 'Тяните, чтобы двигать вид. Колесо — масштаб.',
+      deleted: 'Трек «{name}» удалён', undoAction: 'Отменить',
+      needTwo: 'В треке должно остаться минимум 2 точки.', tooMany: 'В треке не может быть больше {max} точек.',
+      badInt: 'Введите целое число от {min} до {max}.',
+      opened: 'Открыт {name}: {n} трек(ов).', created: 'Создан новый файл.',
+      saved: 'Скачан {name}. Замените им levels.mrg внутри .jar игры.',
+      confirmDiscardTitle: 'Изменения не скачаны', confirmDiscardOpen: 'Открыть другой файл? Нескачанные изменения пропадут.',
+      confirmDiscardNew: 'Создать новый файл? Нескачанные изменения пропадут.', continue: 'Продолжить', cancel: 'Отмена',
+      download: 'Скачать',
+      importHead: 'Импорт треков', importTo: 'Куда:', asInFile: 'Как в файле', selectAll: 'Выбрать все', selectNone: 'Снять все',
+      importAdd: 'Добавить ({n})', imported: 'Добавлено треков: {n}.', importNothing: 'В выбранных файлах нет треков.',
+      ptsShort: '{n} точ.',
+      e_eof: 'файл обрывается раньше времени ({where})', e_badOffset: 'неверное смещение трека «{name}»',
+      e_badMark: 'трек «{name}» начинается с неизвестного байта {mark}', e_badCount: 'у трека «{name}» неверное число точек ({count})',
+      e_badLeagueCount: 'неверное число треков в лиге ({count})', e_badName: 'слишком длинное или повреждённое имя трека',
+      e_tooBig: 'файл слишком большой', e_tooSmall: 'файл слишком маленький', e_tooManyPoints: 'слишком много точек в файле (больше {max})',
+      e_levEmpty: 'в .lev нет точек', e_levManyPoints: 'в .lev больше {max} точек',
+      e_saveFewPoints: 'в треке «{name}» меньше 2 точек', e_saveManyPoints: 'в треке «{name}» больше {max} точек',
+      e_notBuffer: 'не удалось прочитать файл', e_read: 'не удалось прочитать файл',
+      notMrg: '{file}: это не похоже на файл уровней — {reason}.', saveFailed: 'Не удалось собрать файл: {reason}.',
+      restoreFailed: 'Сохранённую работу прочитать не удалось, она удалена.',
+      storageFull: 'Автосохранение недоступно: в браузере закончилось место.',
+      togglePropsTitle: 'Показать или скрыть свойства трека ([)', toggleTracksTitle: 'Показать или скрыть список треков (])',
+      toGround: 'Поставить на трассу', groundDone: 'Мотоцикл поставлен на {gap} единиц над трассой — как в оригинальных уровнях.',
+      drawLeft: 'Новая точка должна быть правее последней.', drawRight: 'При рисовании с начала новая точка должна быть левее первой.',
+      noRoom: 'Между соседними точками нет места: X у них отличается на 1.',
+      xRange: 'X этой точки должен быть от {min} до {max}: правее предыдущей и левее следующей.',
+      issFew: 'Меньше 2 точек — такой трек не сохранится.',
+      issOrder: 'Точки идут назад или вертикально в {n} местах (выделены красным). В игре каждая следующая точка должна быть правее предыдущей.',
+      issStartOut: 'Старт за пределами трассы.',
+      issStartEdge: 'Старт всего в {d} от начала трассы. В оригинальных уровнях — не меньше 200.',
+      issFinishOut: 'Финиш правее конца трассы: доехать до него нельзя.',
+      issFinishBefore: 'Финиш левее начала трассы.',
+      issFinishEdge: 'После финиша всего {d} трассы. В оригинальных уровнях — не меньше 190.',
+      issStartAfterFinish: 'Старт не левее финиша.',
+      issBikeUnder: 'Мотоцикл на {gap} ниже земли.',
+      issBikeLow: 'Мотоцикл всего на {gap} выше земли. В оригинальных уровнях — от {min} до 30.',
+      issBikeHigh: 'Мотоцикл на {gap} выше земли и упадёт с высоты. В оригинальных уровнях — до 30.',
+      issPoints: 'Точек {n} — в 5 с лишним раз больше, чем в самом длинном оригинальном уровне ({orig}). На старых телефонах такой трек может тормозить.',
+      issuesOpened: 'Замечания есть в {n} трек(ах). Подробности — в свойствах трека.',
+      checkTitle: 'Проверьте перед скачиванием', checkText: 'Файл соберётся, но в нём есть то, чего не бывает в оригинальной игре:',
+      checkMore: 'и ещё {n}', checkEmpty: 'Пустые лиги: {list}. В оригинальной игре в каждой лиге есть хотя бы один трек.',
+      noTracks: 'В файле нет треков', noTracksText: 'Добавьте трек кнопкой + в списке или импортируйте треки из другого файла.', addToEasy: 'Добавить трек в Easy',
+      autosaveLoseTitle: 'Незавершённая работа будет удалена', autosaveLoseText: 'В браузере сохранена работа «{name}» от {time}. Если продолжить, она пропадёт. Чтобы вернуть её, нажмите «Отмена», затем «Восстановить».',
+      needMrgFirst: 'Сначала откройте или создайте файл уровней, затем добавьте .lev через «Импорт».',
+      helpHead: 'Справка', close: 'Закрыть', langSwitch: 'EN',
+    },
+    en: {
+      open: 'Open', openTitle: 'Open levels.mrg (Ctrl+O)', openMrg: 'Open levels.mrg',
+      newFile: 'New', newTitle: 'Create a new levels file',
+      import: 'Import', importTitle: 'Add tracks from another .mrg or .lev',
+      save: 'Download', saveTitle: 'Download the levels file (Ctrl+S)',
+      undo: 'Undo (Ctrl+Z)', redo: 'Redo (Ctrl+Shift+Z)', help: 'Help and shortcuts (?)',
+      tracks: 'Tracks', props: 'Properties', tools: 'Tools', unsaved: 'There are changes not downloaded yet',
+      toolSelect: 'Select and move (V)', toolDraw: 'Draw track (P)', toolPan: 'Hand — move the view (H)',
+      tail: 'Drag with the tail: every point to the right moves too (T, or hold Alt while dragging)',
+      delPoints: 'Delete selected points (Del)', grid: 'Grid (G)', snap: 'Snap to grid (S)',
+      zoomIn: 'Zoom in (+)', zoomOut: 'Zoom out (−)', zoomReset: 'Zoom 100%', fit: 'Show whole track (F)',
+      canvas: 'Track editing area',
+      emptyTitle: 'Gravity Defied track editor',
+      emptyText: 'Open levels.mrg from the game to edit tracks, their order and leagues, or start from a blank file. The result downloads as a single file.',
+      createEmpty: 'Start from a blank file',
+      privacy: 'The file is processed right in your browser and is never uploaded. You can drop it onto this window.',
+      restoreText: 'Unfinished work found: “{name}”, {time}.', restore: 'Restore', discard: 'Discard',
+      track: 'Track', trackName: 'Name', league: 'Difficulty', start: 'Start (bike)', finish: 'Finish', points: 'Points',
+      startX: 'Start X', startY: 'Start Y', finishX: 'Finish X', pointX: 'Point X', pointY: 'Point Y',
+      startHint: 'The bike spawns here and drops onto the track.',
+      finishHint: 'The game puts the flag on the first point whose X is not less than this value.',
+      ptNone: 'Click a point to select it. Double-click a line to add a point, drag a box to select several.',
+      ptIdx: 'Point {i} of {n}', ptCount: 'Points selected: {n}', delete: 'Delete',
+      stPoints: 'Points', stWidth: 'Width', stHeight: 'Height', stBytes: 'Size',
+      bytes: '{n} B', nameEmpty: 'Name cannot be empty.', nameLong: 'At most {max} characters.',
+      nameChars: 'Not allowed: {chars}', nameNonAscii: 'Not every game build shows non-Latin letters; Latin is safer.',
+      emptyLeague: 'Empty. Drag a track here or press +.', addTrack: 'Add track to {league}',
+      actions: 'Track actions', duplicate: 'Duplicate', moveUp: 'Move up', moveDown: 'Move down',
+      moveTo: 'Move to league', exportPng: 'Download PNG image', deleteTrack: 'Delete track',
+      newTrackName: 'Track {n}',
+      hintSelect: 'Drag points, the finish flag and the bike. Double-click a line to add a point. Shift — select several points.',
+      hintDraw: 'Click to add a point at the end. Click the first point to draw from the start. Shift snaps to 15°. Esc when done.',
+      hintDrawStart: 'Drawing from the start of the track. Click the last point to go back to the end. Esc when done.',
+      hintPan: 'Drag to move the view. Wheel to zoom.',
+      deleted: 'Track “{name}” deleted', undoAction: 'Undo',
+      needTwo: 'A track needs at least 2 points.', tooMany: 'A track cannot have more than {max} points.',
+      badInt: 'Enter a whole number from {min} to {max}.',
+      opened: 'Opened {name}: {n} track(s).', created: 'New file created.',
+      saved: 'Downloaded {name}. Replace levels.mrg inside the game .jar with it.',
+      confirmDiscardTitle: 'Changes not downloaded', confirmDiscardOpen: 'Open another file? Changes you have not downloaded will be lost.',
+      confirmDiscardNew: 'Create a new file? Changes you have not downloaded will be lost.', continue: 'Continue', cancel: 'Cancel',
+      download: 'Download',
+      importHead: 'Import tracks', importTo: 'Into:', asInFile: 'Same as in file', selectAll: 'Select all', selectNone: 'Select none',
+      importAdd: 'Add ({n})', imported: 'Tracks added: {n}.', importNothing: 'No tracks in the selected files.',
+      ptsShort: '{n} pts',
+      e_eof: 'the file ends too early ({where})', e_badOffset: 'bad offset of track “{name}”',
+      e_badMark: 'track “{name}” starts with unknown byte {mark}', e_badCount: 'track “{name}” has a bad point count ({count})',
+      e_badLeagueCount: 'bad number of tracks in a league ({count})', e_badName: 'a track name is too long or damaged',
+      e_tooBig: 'the file is too big', e_tooSmall: 'the file is too small', e_tooManyPoints: 'too many points in the file (over {max})',
+      e_levEmpty: 'the .lev has no points', e_levManyPoints: 'the .lev has more than {max} points',
+      e_saveFewPoints: 'track “{name}” has fewer than 2 points', e_saveManyPoints: 'track “{name}” has more than {max} points',
+      e_notBuffer: 'could not read the file', e_read: 'could not read the file',
+      notMrg: '{file}: this does not look like a levels file — {reason}.', saveFailed: 'Could not build the file: {reason}.',
+      restoreFailed: 'Saved work could not be read and was removed.',
+      storageFull: 'Autosave is off: the browser storage is full.',
+      togglePropsTitle: 'Show or hide track properties ([)', toggleTracksTitle: 'Show or hide the track list (])',
+      toGround: 'Put on the track', groundDone: 'The bike is placed {gap} units above the track, as in the original levels.',
+      drawLeft: 'A new point must be to the right of the last one.', drawRight: 'When drawing from the start, a new point must be to the left of the first one.',
+      noRoom: 'There is no room between these points: their X differs by 1.',
+      xRange: 'This point’s X must be from {min} to {max}: right of the previous point and left of the next.',
+      issFew: 'Fewer than 2 points — this track will not save.',
+      issOrder: 'Points go backwards or straight up in {n} places (shown in red). In the game every next point must be to the right of the previous one.',
+      issStartOut: 'The start is outside the track.',
+      issStartEdge: 'The start is only {d} from the beginning of the track. Original levels use at least 200.',
+      issFinishOut: 'The finish is to the right of the track end, so it cannot be reached.',
+      issFinishBefore: 'The finish is to the left of the track start.',
+      issFinishEdge: 'Only {d} of track after the finish. Original levels have at least 190.',
+      issStartAfterFinish: 'The start is not to the left of the finish.',
+      issBikeUnder: 'The bike is {gap} below the ground.',
+      issBikeLow: 'The bike is only {gap} above the ground. Original levels use {min} to 30.',
+      issBikeHigh: 'The bike is {gap} above the ground and will fall. Original levels use up to 30.',
+      issPoints: '{n} points — over 5 times the longest original level ({orig}). Old phones may slow down.',
+      issuesOpened: '{n} track(s) have remarks. See the track properties.',
+      checkTitle: 'Check before downloading', checkText: 'The file will build, but it has things the original game never has:',
+      checkMore: 'and {n} more', checkEmpty: 'Empty leagues: {list}. The original game has at least one track in every league.',
+      noTracks: 'No tracks in this file', noTracksText: 'Add a track with + in the list or import tracks from another file.', addToEasy: 'Add a track to Easy',
+      autosaveLoseTitle: 'Unfinished work will be deleted', autosaveLoseText: 'The browser holds work “{name}” from {time}. If you continue, it will be lost. To get it back, press Cancel and then Restore.',
+      needMrgFirst: 'Open or create a levels file first, then add .lev files with Import.',
+      helpHead: 'Help', close: 'Close', langSwitch: 'RU',
+    },
+  };
+  const HELP = {
+    ru: `
+<table class="kbd-table"><tbody>
+<tr><td><kbd>V</kbd> <kbd>P</kbd> <kbd>H</kbd></td><td>Инструменты: выбор, рисование, рука</td></tr>
+<tr><td>Клик, рамка, <kbd>Shift</kbd>+клик</td><td>Выбрать точку, несколько точек, добавить к выбору</td></tr>
+<tr><td>Двойной клик по линии</td><td>Вставить точку</td></tr>
+<tr><td><kbd>Alt</kbd>+перетаскивание или <kbd>T</kbd></td><td>Двигать точку вместе со всем, что правее</td></tr>
+<tr><td><kbd>Shift</kbd> при перетаскивании</td><td>Только по горизонтали или вертикали</td></tr>
+<tr><td>Стрелки, <kbd>Shift</kbd>+стрелки</td><td>Сдвинуть выбранные точки на 1 или 10</td></tr>
+<tr><td><kbd>Del</kbd></td><td>Удалить выбранные точки</td></tr>
+<tr><td><kbd>Ctrl</kbd>+<kbd>A</kbd></td><td>Выбрать все точки</td></tr>
+<tr><td>Колесо, щипок, <kbd>+</kbd> <kbd>−</kbd></td><td>Масштаб; <kbd>F</kbd> — весь трек</td></tr>
+<tr><td>Пробел, средняя кнопка</td><td>Двигать вид</td></tr>
+<tr><td><kbd>G</kbd> <kbd>S</kbd></td><td>Сетка, привязка к сетке</td></tr>
+<tr><td><kbd>[</kbd> <kbd>]</kbd></td><td>Скрыть или показать свойства и список треков</td></tr>
+<tr><td><kbd>Alt</kbd>+колесо</td><td>Масштаб картинки-подложки</td></tr>
+<tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></td><td>Отменить, повторить</td></tr>
+<tr><td><kbd>Alt</kbd>+<kbd>↑</kbd> <kbd>↓</kbd></td><td>Переместить трек в списке (фокус на треке)</td></tr>
+<tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd>, <kbd>Ctrl</kbd>+<kbd>O</kbd></td><td>Скачать, открыть</td></tr>
+</tbody></table>
+<h3>Как поставить уровни в игру</h3>
+<ol><li>Скачайте файл кнопкой «Скачать».</li>
+<li>Откройте .jar игры как zip-архив (7-Zip, WinRAR или любой архиватор).</li>
+<li>Замените внутри файл <b>levels.mrg</b> скачанным, имя должно остаться levels.mrg.</li>
+<li>Сохраните архив и установите игру на телефон или эмулятор.</li></ol>
+<h3>Полезно знать</h3>
+<ul><li>Трасса идёт слева направо: X каждой следующей точки больше предыдущей, как во всех оригинальных уровнях. Редактор не даст это нарушить.</li>
+<li>Ось Y направлена вверх, единицы — как в игре. Длинные отрезки разрешены: редактор сам выбирает компактную запись.</li>
+<li>Чтобы обвести трек по фото, загрузите картинку в разделе «Подложка» слева или перетащите её на поле.</li>
+<li>Треки, которые вы не трогали, сохраняются байт в байт как в исходном файле.</li>
+<li>Работа автоматически сохраняется в этом браузере, пока вы не скачаете файл.</li></ul>`,
+    en: `
+<table class="kbd-table"><tbody>
+<tr><td><kbd>V</kbd> <kbd>P</kbd> <kbd>H</kbd></td><td>Tools: select, draw, hand</td></tr>
+<tr><td>Click, box, <kbd>Shift</kbd>+click</td><td>Select a point, several points, add to selection</td></tr>
+<tr><td>Double-click a line</td><td>Insert a point</td></tr>
+<tr><td><kbd>Alt</kbd>+drag or <kbd>T</kbd></td><td>Move a point together with everything to the right</td></tr>
+<tr><td><kbd>Shift</kbd> while dragging</td><td>Horizontal or vertical only</td></tr>
+<tr><td>Arrows, <kbd>Shift</kbd>+arrows</td><td>Nudge selected points by 1 or 10</td></tr>
+<tr><td><kbd>Del</kbd></td><td>Delete selected points</td></tr>
+<tr><td><kbd>Ctrl</kbd>+<kbd>A</kbd></td><td>Select all points</td></tr>
+<tr><td>Wheel, pinch, <kbd>+</kbd> <kbd>−</kbd></td><td>Zoom; <kbd>F</kbd> shows the whole track</td></tr>
+<tr><td>Space, middle button</td><td>Move the view</td></tr>
+<tr><td><kbd>G</kbd> <kbd>S</kbd></td><td>Grid, snap to grid</td></tr>
+<tr><td><kbd>[</kbd> <kbd>]</kbd></td><td>Hide or show the properties and the track list</td></tr>
+<tr><td><kbd>Alt</kbd>+wheel</td><td>Scale the underlay image</td></tr>
+<tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></td><td>Undo, redo</td></tr>
+<tr><td><kbd>Alt</kbd>+<kbd>↑</kbd> <kbd>↓</kbd></td><td>Move the focused track in the list</td></tr>
+<tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd>, <kbd>Ctrl</kbd>+<kbd>O</kbd></td><td>Download, open</td></tr>
+</tbody></table>
+<h3>Putting the levels into the game</h3>
+<ol><li>Download the file with the Download button.</li>
+<li>Open the game .jar as a zip archive (7-Zip, WinRAR or any archiver).</li>
+<li>Replace <b>levels.mrg</b> inside it with the downloaded file; keep the name levels.mrg.</li>
+<li>Save the archive and install the game on a phone or emulator.</li></ol>
+<h3>Good to know</h3>
+<ul><li>A track runs left to right: every next point has a larger X than the previous one, as in all original levels. The editor keeps it that way.</li>
+<li>Y points up and units are the game’s own. Long segments are fine: the editor picks the compact encoding itself.</li>
+<li>To trace a track from a photo, load an image under “Underlay” on the left or drop it onto the canvas.</li>
+<li>Tracks you did not touch are written back byte for byte.</li>
+<li>Your work is autosaved in this browser until you download the file.</li></ul>`,
+  };
+
+  Object.assign(STR.ru, Underlay.STR.ru); Object.assign(STR.en, Underlay.STR.en);
+  let lang = 'ru';
+  try { const s = localStorage.getItem(LS_LANG); lang = s === 'en' || s === 'ru' ? s : (/^(ru|uk|be|kk)/i.test(navigator.language || '') ? 'ru' : 'en'); } catch { /* приватный режим */ }
+
+  function t(key, args) {
+    let s = STR[lang][key];
+    if (s == null) s = STR.ru[key] ?? key;
+    if (args) s = s.replace(/\{(\w+)\}/g, (m, k) => (args[k] !== undefined ? String(args[k]) : m));
+    return s;
+  }
+  const nfCache = {};
+  const fmt = (n) => (nfCache[lang] ||= new Intl.NumberFormat(lang === 'ru' ? 'ru-RU' : 'en-US')).format(n);
+  function errText(e) {
+    if (e instanceof M.MrgError) return t('e_' + e.code, { ...e.args, mark: e.args.mark !== undefined ? '0x' + e.args.mark.toString(16).toUpperCase() : '' });
+    console.error(e);
+    return t('e_read');
+  }
+
+  function applyI18n() {
+    document.documentElement.lang = lang;
+    for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = t(el.dataset.i18n);
+    for (const el of document.querySelectorAll('[data-i18n-title]')) { const s = t(el.dataset.i18nTitle); el.title = s; el.setAttribute('aria-label', s); }
+    for (const el of document.querySelectorAll('[data-i18n-aria]')) el.setAttribute('aria-label', t(el.dataset.i18nAria));
+    $('btnLang').textContent = t('langSwitch');
+    $('btnLang').title = lang === 'ru' ? 'Switch to English' : 'Переключить на русский';
+    $('helpBody').innerHTML = HELP[lang]; // статическая разметка из кода, без пользовательских данных
+  }
+
+  /* =================== Модель =================== */
+  /** Трек: { id, state, base, raw }. state неизменяем: каждая правка создаёт новый объект. */
+  let doc = null;       // { fileName, tracks: Map<id, track>, leagues: [[id], [id], [id]] }
+  let nextId = 1;
+  let curId = null;
+  let sel = new Set();
+  let tool = 'select';
+  let tailMode = false, gridOn = true, snapOn = false;
+  let drawFrom = 'end';
+
+  try {
+    const p = JSON.parse(localStorage.getItem(LS_PREFS) || '{}');
+    if (typeof p.grid === 'boolean') gridOn = p.grid;
+    if (typeof p.snap === 'boolean') snapOn = p.snap;
+  } catch { /* нет доступа к хранилищу */ }
+  const savePrefs = () => {
+    try { const p = JSON.parse(localStorage.getItem(LS_PREFS) || '{}'); p.grid = gridOn; p.snap = snapOn; localStorage.setItem(LS_PREFS, JSON.stringify(p)); } catch { /* ignore */ }
+  };
+
+  function makeTrack(state, raw) {
+    const tr = { id: nextId++, state, base: state, raw: raw || null };
+    return tr;
+  }
+  const cur = () => (doc && curId != null ? doc.tracks.get(curId) : null);
+  const leagueOf = (id) => doc.leagues.findIndex((l) => l.includes(id));
+  const allIds = () => doc.leagues.flat();
+
+  function defaultState(name) {
+    const nb = M.encodeName(name).bytes;
+    const xs = Int32Array.from([0, 300, 1300, 1600]);
+    const ys = Int32Array.from([0, 0, 0, 0]);
+    return { name, nameBytes: nb, sx: M.toFixed(200), sy: M.toFixed(GROUND_GAP), fx: M.toFixed(1300), fy: 0, mark: 0x33, extra: null, xs, ys };
+  }
+  function nextTrackName() {
+    const used = new Set(allIds().map((id) => doc.tracks.get(id).state.name));
+    for (let n = allIds().length + 1; ; n++) { const s = t('newTrackName', { n }); if (!used.has(s)) return s; }
+  }
+  /** Байты блока трека: нетронутая геометрия → исходные байты. */
+  function trackBytes(tr) {
+    const s = tr.state, b = tr.base;
+    if (tr.raw && s.xs === b.xs && s.ys === b.ys && s.sx === b.sx && s.sy === b.sy && s.fx === b.fx && s.fy === b.fy) return tr.raw;
+    return M.encodeTrack(s, s.name);
+  }
+  function buildFile() {
+    return M.build(doc.leagues.map((l) => l.map((id) => {
+      const tr = doc.tracks.get(id);
+      try { return { nameBytes: tr.state.nameBytes, bytes: trackBytes(tr) }; }
+      catch (e) { if (e instanceof M.MrgError) e.args.trackId = id; throw e; }
+    })));
+  }
+
+  /* =================== Проверка трека =================== */
+  /* Пороги взяты из 30 оригинальных уровней (tools/analyze_originals.js):
+     мотоцикл на 14–30 единиц выше земли под колёсами, старт ≥ 203 от начала трассы,
+     финиш ≥ 191 до её конца, точек 35–100, fy всегда 0. */
+  const CHECK = { gapMin: 14, gapMax: 60, edge: 100, points: 500, origPoints: 100 };
+  /** Высота земли под мотоциклом: максимум под колёсной базой (±17). */
+  function groundUnderBike(s, X) {
+    let g = -Infinity;
+    for (let dx = -17; dx <= 17; dx += 17) g = Math.max(g, groundY(s, X + dx));
+    const [i0, i1] = rangeX(s.xs, X - 17, X + 17);
+    for (let i = i0; i <= i1; i++) if (Math.abs(s.xs[i] - X) <= 17) g = Math.max(g, s.ys[i]);
+    return g;
+  }
+  /** Замечания к треку: [{ key, args }]. Ничего не блокируют, но показываются в свойствах и перед скачиванием. */
+  function trackIssues(s) {
+    const out = [], xs = s.xs, n = xs.length;
+    const add = (key, args) => out.push({ key, args });
+    if (n < 2) { add('issFew'); return out; }
+    const bad = badCount(xs);
+    if (bad) add('issOrder', { n: fmt(bad) });
+    const sx = M.fromFixed(s.sx), fx = M.fromFixed(s.fx), x0 = xs[0], xn = xs[n - 1];
+    if (sx < x0 || sx > xn) add('issStartOut');
+    else if (sx - x0 < CHECK.edge) add('issStartEdge', { d: fmt(Math.round(sx - x0)), min: CHECK.edge });
+    if (fx > xn) add('issFinishOut');
+    else if (fx < x0) add('issFinishBefore');
+    else if (xn - fx < CHECK.edge) add('issFinishEdge', { d: fmt(Math.round(xn - fx)), min: CHECK.edge });
+    if (sx >= fx) add('issStartAfterFinish');
+    if (sx >= x0 && sx <= xn) {
+      const gap = Math.round(M.fromFixed(s.sy) - groundUnderBike(s, sx));
+      if (gap < 0) add('issBikeUnder', { gap: fmt(-gap) });
+      else if (gap < CHECK.gapMin) add('issBikeLow', { gap: fmt(gap), min: CHECK.gapMin });
+      else if (gap > CHECK.gapMax) add('issBikeHigh', { gap: fmt(gap), max: CHECK.gapMax });
+    }
+    if (n > CHECK.points) add('issPoints', { n: fmt(n), orig: CHECK.origPoints });
+    return out;
+  }
+  const issueText = (i) => t(i.key, i.args);
+  function loadParsed(parsed, fileName) {
+    const tracks = new Map();
+    const leagues = parsed.leagues.map((lg) => lg.map((t0) => {
+      const tr = makeTrack({ ...t0.state, name: t0.name, nameBytes: t0.nameBytes }, t0.raw);
+      tracks.set(tr.id, tr);
+      return tr.id;
+    }));
+    doc = { fileName: fileName || 'levels.mrg', tracks, leagues };
+    resetHistory();
+    views.clear();
+    curId = null;
+    underlay.clear();
+    $('app').classList.remove('no-doc');
+    resize();
+    const first = allIds()[0];
+    selectTrack(first ?? null, true);
+    const withIssues = allIds().filter((id) => trackIssues(doc.tracks.get(id).state).length).length;
+    if (withIssues) toast(t('issuesOpened', { n: fmt(withIssues) }), { error: true, long: true });
+    renderAll();
+  }
+
+  /* =================== История =================== */
+  const hist = { stack: [], index: -1, seq: 0, savedId: 0 };
+  const topId = () => (hist.index >= 0 ? hist.stack[hist.index].id : 0);
+  const isDirty = () => !!doc && topId() !== hist.savedId;
+  function resetHistory() { hist.stack = []; hist.index = -1; hist.savedId = 0; }
+  function markSaved() {
+    const top = hist.stack[hist.index];
+    if (top) top.merge = null; // записанную в файл правку больше не дополняем
+    hist.savedId = topId(); updateDirty();
+  }
+
+  function pushEntry(e) {
+    const now = performance.now();
+    const top = hist.stack[hist.index];
+    if (e.merge && top && hist.index === hist.stack.length - 1 && top.merge === e.merge && top.trackId === e.trackId && now - top.time < 900) {
+      top.after = e.after; top.time = now; top.id = ++hist.seq;
+    } else {
+      hist.stack.length = hist.index + 1;
+      e.id = ++hist.seq; e.time = now;
+      hist.stack.push(e);
+      if (hist.stack.length > HISTORY_LIMIT) hist.stack.shift();
+      hist.index = hist.stack.length - 1;
+    }
+    onChanged(entryTouchesList(e));
+  }
+  /** Заменяет состояние текущего трека с записью в историю. */
+  function commit(tr, next, merge) {
+    const before = tr.state;
+    if (next === before || sameState(before, next)) { tr.state = before; return; }
+    if (next.xs !== before.xs) monoCache.delete(next.xs); // массив мог правиться на месте во время жеста
+    tr.state = next;
+    pushEntry({ kind: 'track', trackId: tr.id, before, after: next, merge });
+  }
+  /** Структурная правка. focusBefore — трек, выбранный до правки; после — текущий. */
+  function commitStruct(before, focusBefore) {
+    pushEntry({ kind: 'struct', before, after: cloneLeagues(), focusBefore, focusAfter: curId });
+  }
+  function sameArr(a, b) {
+    if (a === b) return true;
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+    return true;
+  }
+  const sameState = (a, b) => a.name === b.name && a.sx === b.sx && a.sy === b.sy && a.fx === b.fx && a.fy === b.fy &&
+    a.mark === b.mark && sameArr(a.xs, b.xs) && sameArr(a.ys, b.ys);
+  const cloneLeagues = () => doc.leagues.map((l) => l.slice());
+
+  function applyEntry(e, dir) {
+    const state = dir < 0 ? e.before : e.after;
+    if (e.kind === 'track') {
+      const tr = doc.tracks.get(e.trackId);
+      const other = dir < 0 ? e.after : e.before;
+      tr.state = state;
+      if (leagueOf(tr.id) >= 0 && curId !== tr.id) selectTrack(tr.id, false);
+      if (state.xs.length !== other.xs.length) sel = new Set();
+    } else {
+      doc.leagues = state.map((l) => l.slice());
+      const focus = dir < 0 ? e.focusBefore : e.focusAfter;
+      if (focus != null && leagueOf(focus) >= 0) { if (focus !== curId) selectTrack(focus, false); }
+      else if (curId == null || leagueOf(curId) < 0) selectTrack(allIds()[0] ?? null, false);
+    }
+  }
+  function undo() {
+    if (!doc || hist.index < 0 || gesture) return;
+    const e = hist.stack[hist.index--];
+    applyEntry(e, -1);
+    onChanged(entryTouchesList(e));
+  }
+  function redo() {
+    if (!doc || hist.index >= hist.stack.length - 1 || gesture) return;
+    const e = hist.stack[++hist.index];
+    applyEntry(e, 1);
+    onChanged(entryTouchesList(e));
+  }
+
+  const entryTouchesList = (e) => e.kind === 'struct' || e.before.name !== e.after.name;
+  function onChanged(list = true) {
+    if (list) renderList();
+    renderInspector();
+    updateDirty();
+    redraw();
+    scheduleAutosave();
+  }
+  function updateDirty() {
+    const d = isDirty();
+    $('dirtyDot').hidden = !d;
+    $('btnUndo').disabled = hist.index < 0;
+    $('btnRedo').disabled = hist.index >= hist.stack.length - 1;
+    document.title = doc ? `${d ? '• ' : ''}${doc.fileName} — GD Track Editor` : 'GD Track Editor';
+    $('fileName').textContent = doc ? doc.fileName : '';
+  }
+
+  /* =================== Правки трека =================== */
+  const clampI32 = (v) => Math.max(M.INT32_MIN, Math.min(M.INT32_MAX, Math.round(v)));
+  const withPoints = (s, xs, ys) => ({ ...s, xs, ys });
+
+  /* В игре X каждой следующей точки строго больше предыдущей (так во всех оригинальных уровнях). */
+  const monoCache = new WeakMap();
+  function isMono(xs) {
+    let v = monoCache.get(xs);
+    if (v === undefined) {
+      v = true; for (let i = 1; i < xs.length; i++) if (xs[i] <= xs[i - 1]) { v = false; break; }
+      // Массив, который сейчас правится на месте (перетаскивание), не кешируем вовсе
+      if (!(gesture && gesture.work && gesture.work.xs === xs)) monoCache.set(xs, v);
+    }
+    return v;
+  }
+  function badCount(xs) {
+    if (isMono(xs)) return 0;
+    let n = 0; for (let i = 1; i < xs.length; i++) if (xs[i] <= xs[i - 1]) n++;
+    return n;
+  }
+  /** Допустимый сдвиг по X для движущихся точек, чтобы не нарушить порядок.
+      Уже нарушенные пары не ограничивают — так их можно починить. */
+  function dxLimits(xs, mv) {
+    const n = xs.length;
+    let lo = -Infinity, hi = Infinity;
+    if (mv.tail) {
+      const i = mv.from;
+      if (i > 0 && xs[i] > xs[i - 1]) lo = xs[i - 1] + 1 - xs[i];
+    } else {
+      const idx = mv.idx;
+      for (let k = 0; k < idx.length; k++) {
+        const i = idx[k];
+        if (i > 0 && idx[k - 1] !== i - 1 && xs[i] > xs[i - 1]) lo = Math.max(lo, xs[i - 1] + 1 - xs[i]);
+        if (i < n - 1 && idx[k + 1] !== i + 1 && xs[i + 1] > xs[i]) hi = Math.min(hi, xs[i + 1] - 1 - xs[i]);
+      }
+    }
+    return { lo: Math.min(lo, 0), hi: Math.max(hi, 0) };
+  }
+  const clampDx = (d, lim) => Math.max(lim.lo, Math.min(lim.hi, d));
+  /** Двоичный поиск: первый индекс с xs[i] >= x (только для упорядоченных треков). */
+  function lowerBound(xs, x) { let a = 0, b = xs.length; while (a < b) { const m = (a + b) >> 1; if (xs[m] < x) a = m + 1; else b = m; } return a; }
+  /** Диапазон индексов, попадающих в полосу [x0, x1] мира, с одним соседом по краям. */
+  function rangeX(xs, x0, x1) {
+    const n = xs.length;
+    if (!isMono(xs)) return [0, n - 1];
+    return [Math.max(0, lowerBound(xs, x0) - 1), Math.min(n - 1, lowerBound(xs, x1))];
+  }
+
+  function deletePoints(indices) {
+    const tr = cur(); if (!tr || !indices.size) return;
+    const s = tr.state, n = s.xs.length;
+    if (n - indices.size < 2) { toast(t('needTwo'), { error: true }); return; }
+    const xs = new Int32Array(n - indices.size), ys = new Int32Array(n - indices.size);
+    for (let i = 0, j = 0; i < n; i++) if (!indices.has(i)) { xs[j] = s.xs[i]; ys[j] = s.ys[i]; j++; }
+    sel = new Set();
+    commit(tr, withPoints(s, xs, ys));
+  }
+  function insertPoint(at, x, y) {
+    const tr = cur(); if (!tr) return false;
+    const s = tr.state, n = s.xs.length;
+    if (n >= M.MAX_POINTS) { toast(t('tooMany', { max: fmt(M.MAX_POINTS) }), { error: true }); return false; }
+    if (isMono(s.xs)) {
+      const left = at > 0 ? s.xs[at - 1] : -Infinity, right = at < n ? s.xs[at] : Infinity;
+      if (right - left < 2) { toast(t('noRoom'), { error: true }); return false; }
+      x = Math.max(left + 1, Math.min(right - 1, x));
+    }
+    const xs = new Int32Array(n + 1), ys = new Int32Array(n + 1);
+    xs.set(s.xs.subarray(0, at)); ys.set(s.ys.subarray(0, at));
+    xs[at] = x; ys[at] = y;
+    xs.set(s.xs.subarray(at), at + 1); ys.set(s.ys.subarray(at), at + 1);
+    sel = new Set([at]);
+    commit(tr, withPoints(s, xs, ys));
+    return true;
+  }
+  /** Какие точки двигаются: «хвост» — диапазон [from, n), иначе отсортированный список выбранных. */
+  function movingSet(n, set, tail) {
+    if (tail) { let from = n; for (const i of set) if (i < from) from = i; return { tail: true, from, n }; }
+    const idx = Int32Array.from(set).sort();
+    return { tail: false, idx };
+  }
+  function forMoving(mv, fn) {
+    if (mv.tail) for (let i = mv.from; i < mv.n; i++) fn(i);
+    else for (let k = 0; k < mv.idx.length; k++) fn(mv.idx[k]);
+  }
+  function nudge(dx, dy) {
+    const tr = cur(); if (!tr || !sel.size) return;
+    const s = tr.state, mv = movingSet(s.xs.length, sel, tailMode);
+    dx = clampDx(dx, dxLimits(s.xs, mv));
+    if (!dx && !dy) return;
+    const xs = dx ? s.xs.slice() : s.xs, ys = dy ? s.ys.slice() : s.ys;
+    forMoving(mv, (i) => { if (dx) xs[i] = clampI32(xs[i] + dx); if (dy) ys[i] = clampI32(ys[i] + dy); });
+    commit(tr, withPoints(s, xs, ys), 'nudge');
+  }
+
+  /* =================== Холст =================== */
+  const cv = $('cv'), ctx = cv.getContext('2d');
+  let W = 0, H = 0, dpr = 1;
+  const view = { cx: 0, cy: 0, z: 1 };
+  const views = new Map();
+  let C = {};
+  function readColors() {
+    const cs = getComputedStyle(document.documentElement);
+    for (const k of ['paper', 'grid', 'grid-major', 'axis', 'text', 'muted', 'track', 'start', 'finish', 'select', 'select-soft', 'surface-2'])
+      C[k] = cs.getPropertyValue('--' + k).trim();
+  }
+  const SX = (x) => (x - view.cx) * view.z + W / 2;
+  const SY = (y) => H / 2 - (y - view.cy) * view.z;
+  const WX = (px) => (px - W / 2) / view.z + view.cx;
+  const WY = (py) => view.cy - (py - H / 2) / view.z;
+
+  let rafId = 0;
+  const redraw = () => { if (!rafId) rafId = requestAnimationFrame(draw); };
+
+  /* ---------- подложка (отдельный модуль underlay.js) ---------- */
+  function trackBounds() {
+    const tr = cur(); if (!tr) return null;
+    const s = tr.state; let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (let i = 0; i < s.xs.length; i++) { const x = s.xs[i], y = s.ys[i]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    return { x0, x1, y0, y1 };
+  }
+  const underlay = Underlay.create({
+    t: (k, a) => t(k, a), toast: (m, o) => toast(m, o), redraw: () => redraw(), trackId: () => curId, size: () => ({ W, H }),
+    view, SX: (x) => SX(x), SY: (y) => SY(y), WX: (p) => WX(p), WY: (p) => WY(p), trackBounds,
+    onModeChange: () => { updateHint(); updateHoverCursor(); redraw(); },
+  });
+
+  let cvRect = { left: 0, top: 0 };
+  function resize() {
+    const r = cv.getBoundingClientRect();
+    cvRect = r;
+    dpr = Math.min(window.devicePixelRatio || 1, 3);
+    W = Math.max(1, Math.round(r.width)); H = Math.max(1, Math.round(r.height));
+    const bw = Math.round(W * dpr), bh = Math.round(H * dpr);
+    if (cv.width !== bw || cv.height !== bh) { cv.width = bw; cv.height = bh; }
+    redraw();
+  }
+  new ResizeObserver(resize).observe(cv);
+  const refreshRect = () => { cvRect = cv.getBoundingClientRect(); };
+  window.addEventListener('resize', refreshRect);
+  window.addEventListener('scroll', refreshRect, { passive: true, capture: true });
+  cv.addEventListener('pointerenter', refreshRect);
+  // Перенос окна на монитор с другой плотностью пикселей
+  (function watchDpr() {
+    const mq = matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
+    mq.addEventListener('change', () => { resize(); watchDpr(); }, { once: true });
+  })();
+
+  function gridStep() {
+    const target = 18 / view.z;
+    const p = Math.pow(10, Math.floor(Math.log10(target)));
+    let s = p; for (const m of [1, 2, 5, 10]) { if (p * m >= target) { s = p * m; break; } }
+    return Math.max(1, s);
+  }
+  const snapV = (v) => { const s = gridStep(); return Math.round(v / s) * s; };
+
+  function draw() {
+    rafId = 0;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = C.paper; ctx.fillRect(0, 0, W, H);
+    const tr = cur();
+    if (!tr) return;
+    const s = tr.state;
+    if (gridOn) drawGrid();
+    underlay.draw(ctx);
+    drawAxes();
+    // Финиш: точная линия X
+    const fX = SX(M.fromFixed(s.fx));
+    ctx.save(); ctx.strokeStyle = C.finish; ctx.globalAlpha = 0.45; ctx.setLineDash([5, 5]); ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(Math.round(fX) + 0.5, 0); ctx.lineTo(Math.round(fX) + 0.5, H); ctx.stroke(); ctx.restore();
+    // Трасса: только видимый участок (у упорядоченного трека ищем его двоичным поиском)
+    const xs = s.xs, ys = s.ys;
+    const ordered = isMono(xs);
+    if (cv.dataset.ordered !== String(ordered)) cv.dataset.ordered = String(ordered); // состояние для тестов и отладки
+    const [i0, i1] = rangeX(xs, WX(-16), WX(W + 16));
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    ctx.strokeStyle = C.track; ctx.lineWidth = 2.25;
+    ctx.beginPath();
+    for (let i = i0; i <= i1; i++) { const x = SX(xs[i]), y = SY(ys[i]); if (i > i0) ctx.lineTo(x, y); else ctx.moveTo(x, y); }
+    ctx.stroke();
+    // Отрезки, идущие назад или вертикально, — красным
+    if (!isMono(xs)) {
+      ctx.strokeStyle = C.finish; ctx.lineWidth = 3.5; ctx.beginPath();
+      for (let i = 1; i < xs.length; i++) if (xs[i] <= xs[i - 1]) { ctx.moveTo(SX(xs[i - 1]), SY(ys[i - 1])); ctx.lineTo(SX(xs[i]), SY(ys[i])); }
+      ctx.stroke();
+    }
+    // Флаги в тех точках, где их поставит игра
+    drawFlag(s, M.flagIndex(xs, s.sx), C.start);
+    drawFlag(s, M.flagIndex(xs, s.fx), C.finish);
+    drawBike(s);
+    drawNodes(s, i0, i1);
+    drawOverlay(s);
+  }
+  function drawGrid() {
+    const step = gridStep();
+    if (step * view.z < 6) return;
+    const x0 = Math.floor(WX(0) / step) * step, x1 = WX(W);
+    const y0 = Math.floor(WY(H) / step) * step, y1 = WY(0);
+    for (const major of [false, true]) {
+      ctx.strokeStyle = major ? C['grid-major'] : C.grid; ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let x = x0; x <= x1; x += step) { const m = Math.round(x / step) % 5 === 0; if (m !== major) continue; const px = Math.round(SX(x)) + 0.5; ctx.moveTo(px, 0); ctx.lineTo(px, H); }
+      for (let y = y0; y <= y1; y += step) { const m = Math.round(y / step) % 5 === 0; if (m !== major) continue; const py = Math.round(SY(y)) + 0.5; ctx.moveTo(0, py); ctx.lineTo(W, py); }
+      ctx.stroke();
+    }
+  }
+  function drawAxes() {
+    ctx.strokeStyle = C.axis; ctx.lineWidth = 1; ctx.beginPath();
+    const px = Math.round(SX(0)) + 0.5, py = Math.round(SY(0)) + 0.5;
+    if (px >= 0 && px <= W) { ctx.moveTo(px, 0); ctx.lineTo(px, H); }
+    if (py >= 0 && py <= H) { ctx.moveTo(0, py); ctx.lineTo(W, py); }
+    ctx.stroke();
+  }
+  function drawFlag(s, i, color) {
+    const x = SX(s.xs[i]), y = SY(s.ys[i]);
+    if (x < -20 || x > W + 20) return;
+    ctx.strokeStyle = C.text; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - 28); ctx.stroke();
+    ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(x, y - 28); ctx.lineTo(x + 15, y - 22.5); ctx.lineTo(x, y - 17); ctx.closePath(); ctx.fill();
+  }
+  function bikeScale() { return Math.max(view.z, 26 / BIKE_W); }
+  /** Точка старта — уровень осей колёс (в оригинальных уровнях она ~18 единиц над землёй). */
+  function drawBike(s) {
+    const bx = SX(M.fromFixed(s.sx)), ay = SY(M.fromFixed(s.sy));
+    const k = bikeScale();
+    const r = 8.5 * k, half = 17 * k;
+    ctx.save();
+    if (k > view.z) ctx.globalAlpha = 0.8;
+    ctx.strokeStyle = C.text; ctx.lineWidth = Math.max(1.4, 1.6 * Math.min(k, 2));
+    ctx.beginPath(); ctx.arc(bx - half, ay, r, 0, Math.PI * 2); ctx.moveTo(bx + half + r, ay); ctx.arc(bx + half, ay, r, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(bx - half, ay); ctx.lineTo(bx - 3 * k, ay - 6 * k); ctx.lineTo(bx + 9 * k, ay - 6 * k); ctx.lineTo(bx + half, ay);
+    ctx.moveTo(bx + 9 * k, ay - 6 * k); ctx.lineTo(bx + 12 * k, ay - 12 * k);
+    ctx.moveTo(bx - 2 * k, ay - 6 * k); ctx.lineTo(bx + 2 * k, ay - 17 * k); ctx.lineTo(bx + 10 * k, ay - 13 * k);
+    ctx.stroke();
+    ctx.fillStyle = C.text; ctx.beginPath(); ctx.arc(bx + 3 * k, ay - 20 * k, 3 * k, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = 1; ctx.fillStyle = C.start; ctx.strokeStyle = C.paper; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(bx, ay, 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
+  function drawNodes(s, i0, i1) {
+    const xs = s.xs, ys = s.ys, n = xs.length, m = 10;
+    // Маркеры рисуем, только когда точки не слипаются: средний шаг на экране ≥ 9 px
+    let visible = 0, span = 0, px = 0, py = 0;
+    for (let i = i0; i <= i1 && visible <= 3000; i++) {
+      const x = SX(xs[i]), y = SY(ys[i]);
+      if (i > i0) span += Math.hypot(x - px, y - py);
+      px = x; py = y;
+      if (x > -m && x < W + m && y > -m && y < H + m) visible++;
+    }
+    const showAll = visible <= 3000 && (i1 <= i0 || span / (i1 - i0) >= 9);
+    ctx.lineWidth = 1.5;
+    if (showAll) {
+      ctx.fillStyle = C.paper; ctx.strokeStyle = C.track;
+      ctx.beginPath();
+      for (let i = i0; i <= i1; i++) {
+        if (sel.has(i)) continue;
+        const x = SX(xs[i]), y = SY(ys[i]);
+        if (x < -m || x > W + m || y < -m || y > H + m) continue;
+        ctx.rect(x - 3, y - 3, 6, 6);
+      }
+      ctx.fill(); ctx.stroke();
+    }
+    if (sel.size) {
+      ctx.fillStyle = C.select; ctx.strokeStyle = C.paper;
+      ctx.beginPath();
+      for (const i of sel) {
+        if (i >= n) continue;
+        const x = SX(xs[i]), y = SY(ys[i]);
+        if (x < -m || x > W + m || y < -m || y > H + m) continue;
+        ctx.rect(x - 4.5, y - 4.5, 9, 9);
+      }
+      ctx.fill(); ctx.stroke();
+    }
+    if (hover && hover.kind === 'node' && hover.i < n) {
+      ctx.strokeStyle = C.select; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(SX(xs[hover.i]), SY(ys[hover.i]), 9, 0, Math.PI * 2); ctx.stroke();
+    }
+  }
+  /** Можно ли поставить новую точку при рисовании: правее последней или левее первой. */
+  const drawOk = (s, a, x) => (drawFrom === 'end' ? x > s.xs[a] : x < s.xs[a]);
+  function drawOverlay(s) {
+    if (gesture && gesture.type === 'marquee' && gesture.active) {
+      const g = gesture;
+      const x = Math.min(g.x0, g.x1), y = Math.min(g.y0, g.y1), w = Math.abs(g.x1 - g.x0), h = Math.abs(g.y1 - g.y0);
+      ctx.fillStyle = C['select-soft']; ctx.fillRect(x, y, w, h);
+      ctx.strokeStyle = C.select; ctx.lineWidth = 1; ctx.setLineDash([4, 3]); ctx.strokeRect(x + 0.5, y + 0.5, w, h); ctx.setLineDash([]);
+    }
+    if (tool === 'draw' && pointerIn && !gesture?.pan && pointers.size <= 1 && !underlay.moveMode()) {
+      const n = s.xs.length, a = drawFrom === 'end' ? n - 1 : 0;
+      const p = drawTarget(lastPos.x, lastPos.y, s, a);
+      const col = drawOk(s, a, p.x) ? C.track : C.finish;
+      ctx.strokeStyle = col; ctx.globalAlpha = 0.75; ctx.lineWidth = 1.5; ctx.setLineDash([6, 4]);
+      ctx.beginPath(); ctx.moveTo(SX(s.xs[a]), SY(s.ys[a])); ctx.lineTo(SX(p.x), SY(p.y)); ctx.stroke();
+      ctx.setLineDash([]); ctx.globalAlpha = 1;
+      ctx.fillStyle = col; ctx.beginPath(); ctx.arc(SX(p.x), SY(p.y), 3.5, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = C.select; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(SX(s.xs[a]), SY(s.ys[a]), 8, 0, Math.PI * 2); ctx.stroke();
+    }
+  }
+
+  /* ---------- вид ---------- */
+  function setZoom(z, px = W / 2, py = H / 2) {
+    z = Math.max(MIN_Z, Math.min(MAX_Z, z));
+    const wx = WX(px), wy = WY(py);
+    view.z = z; view.cx = wx - (px - W / 2) / z; view.cy = wy + (py - H / 2) / z;
+    $('btnZoom').textContent = (z >= 10 ? Math.round(z * 100) : +(z * 100).toPrecision(2)) + '%';
+    redraw();
+  }
+  function fitView() {
+    const tr = cur(); if (!tr) return;
+    const s = tr.state;
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (let i = 0; i < s.xs.length; i++) { const x = s.xs[i], y = s.ys[i]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    const bx = M.fromFixed(s.sx), by = M.fromFixed(s.sy);
+    x0 = Math.min(x0, bx - BIKE_W / 2); x1 = Math.max(x1, bx + BIKE_W / 2); y0 = Math.min(y0, by - 9); y1 = Math.max(y1, by + BIKE_H);
+    y1 += 30; // флаги
+    const pad = 48;
+    const z = Math.min((W - pad * 2) / Math.max(1, x1 - x0), (H - pad * 2) / Math.max(1, y1 - y0));
+    view.cx = (x0 + x1) / 2; view.cy = (y0 + y1) / 2;
+    setZoom(Math.min(z, 4));
+  }
+
+  /* ---------- попадания ---------- */
+  let hover = null;
+  const sameHit = (a, b) => a === b || (!!a && !!b && a.kind === b.kind && a.i === b.i);
+  function hitTest(px, py, touch) {
+    const tr = cur(); if (!tr) return null;
+    const s = tr.state, R = touch ? 16 : 9;
+    // Порядок важен: точка старта → узлы трассы → мотоцикл → флажок финиша → линия финиша → отрезок.
+    // Узлы раньше флажка и мотоцикла, чтобы их можно было взять, даже когда они рядом.
+    const bx = SX(M.fromFixed(s.sx)), by = SY(M.fromFixed(s.sy)), k = bikeScale();
+    if ((px - bx) ** 2 + (py - by) ** 2 <= 36) return { kind: 'bike' };
+    let best = -1, bd = R * R;
+    const [n0, n1] = rangeX(s.xs, WX(px - R), WX(px + R));
+    for (let i = n0; i <= n1; i++) {
+      const dx = SX(s.xs[i]) - px, dy = SY(s.ys[i]) - py, d = dx * dx + dy * dy;
+      if (d < bd || (d === bd && best < 0)) { bd = d; best = i; }
+    }
+    if (best >= 0) return { kind: 'node', i: best };
+    if ((px - bx) ** 2 + (py - by) ** 2 <= (R + 2) ** 2 ||
+        (px >= bx - (BIKE_W / 2) * k && px <= bx + (BIKE_W / 2) * k && py <= by + 9 * k && py >= by - 24 * k)) return { kind: 'bike' };
+    const fi = M.flagIndex(s.xs, s.fx), fx = SX(s.xs[fi]), fy = SY(s.ys[fi]);
+    if (px >= fx - 5 && px <= fx + 18 && py >= fy - 32 && py <= fy + 4) return { kind: 'finish' };
+    const lx = SX(M.fromFixed(s.fx));
+    if (Math.abs(px - lx) <= (touch ? 10 : 5) && Math.abs(py - SY(groundY(s, M.fromFixed(s.fx)))) <= 40) return { kind: 'finish' };
+    return hitSegment(px, py, touch ? 12 : 6);
+  }
+  function hitSegment(px, py, R) {
+    const s = cur().state;
+    let best = null, bd = R * R;
+    const [n0, n1] = rangeX(s.xs, WX(px - R), WX(px + R));
+    for (let i = n0; i < Math.min(n1 + 1, s.xs.length - 1); i++) {
+      const ax = SX(s.xs[i]), ay = SY(s.ys[i]), bx = SX(s.xs[i + 1]), by = SY(s.ys[i + 1]);
+      const vx = bx - ax, vy = by - ay, l2 = vx * vx + vy * vy;
+      let u = l2 ? ((px - ax) * vx + (py - ay) * vy) / l2 : 0; u = Math.max(0, Math.min(1, u));
+      const qx = ax + u * vx - px, qy = ay + u * vy - py, d = qx * qx + qy * qy;
+      if (d <= bd) { bd = d; best = { kind: 'seg', i, u }; }
+    }
+    return best;
+  }
+  function drawTarget(px, py, s, a, shift) {
+    let x = WX(px), y = WY(py);
+    if (shift ?? shiftDown) {
+      const ox = s.xs[a], oy = s.ys[a], dx = x - ox, dy = y - oy, len = Math.hypot(dx, dy);
+      const ang = Math.round(Math.atan2(dy, dx) / (Math.PI / 12)) * (Math.PI / 12);
+      x = ox + Math.cos(ang) * len; y = oy + Math.sin(ang) * len;
+    } else if (snapOn) { x = snapV(x); y = snapV(y); }
+    return { x: clampI32(x), y: clampI32(y) };
+  }
+
+  /* ---------- указатель ---------- */
+  const pointers = new Map();
+  let gesture = null;
+  let pointerIn = false, shiftDown = false, spaceDown = false;
+  const lastPos = { x: 0, y: 0 };
+  const posOf = (e) => ({ x: e.clientX - cvRect.left, y: e.clientY - cvRect.top });
+
+  function setCursor(c) { cv.className = c ? 'c-' + c : ''; }
+  function updateHoverCursor() {
+    if (gesture) return;
+    if (tool === 'pan' || spaceDown) return setCursor('grab');
+    if (underlay.moveMode()) return setCursor('move');
+    if (tool === 'draw') return setCursor(hover && hover.kind === 'node' ? 'pointer' : 'cross');
+    if (!hover) return setCursor('');
+    if (hover.kind === 'node' || hover.kind === 'bike') return setCursor('move');
+    if (hover.kind === 'finish') return setCursor('ew');
+    if (hover.kind === 'seg') return setCursor('copy');
+  }
+
+  function startPan(p) { gesture = { type: 'pan', pan: true, sx: p.x, sy: p.y, cx: view.cx, cy: view.cy }; setCursor('grabbing'); }
+  function cancelGesture() {
+    const g = gesture; if (!g) return;
+    if (g.work) cur().state = g.orig; // откат незавершённого перетаскивания
+    gesture = null; redraw(); renderInspector();
+  }
+
+  cv.addEventListener('pointerdown', (e) => {
+    if (!cur()) return;
+    cv.focus({ preventScroll: true });
+    refreshRect();
+    const p = posOf(e);
+    pointers.set(e.pointerId, p);
+    try { cv.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+    if (pointers.size === 2) {
+      cancelGesture();
+      const [a, b] = [...pointers.values()];
+      const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+      gesture = { type: 'pinch', pan: true, d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, z0: view.z, wx: WX(mx), wy: WY(my) };
+      return;
+    }
+    if (pointers.size > 2) return;
+    if (e.button === 1 || tool === 'pan' || spaceDown) { e.preventDefault(); startPan(p); return; }
+    if (e.button === 2) { if (tool === 'draw') setTool('select'); return; }
+    if (e.button !== 0) return;
+    if (underlay.pointerDown(p, e)) { gesture = { type: 'underlay' }; setCursor('grabbing'); return; }
+    const touch = e.pointerType === 'touch';
+    if (tool === 'draw') { gesture = { type: 'drawClick', x: p.x, y: p.y, touch, shift: e.shiftKey }; return; }
+
+    const tr = cur(), hit = hitTest(p.x, p.y, touch);
+    if (hit?.kind === 'bike' || hit?.kind === 'finish') {
+      gesture = { type: hit.kind, sx: p.x, sy: p.y, orig: tr.state, work: null };
+      setCursor(hit.kind === 'bike' ? 'move' : 'ew');
+    } else if (hit?.kind === 'node') {
+      if (e.shiftKey) {
+        if (sel.has(hit.i)) sel.delete(hit.i); else sel.add(hit.i);
+        gesture = { type: 'none' }; renderInspector(); redraw(); return;
+      }
+      if (!sel.has(hit.i)) sel = new Set([hit.i]);
+      gesture = { type: 'drag', anchor: hit.i, sx: p.x, sy: p.y, orig: tr.state, work: null, tail: tailMode || e.altKey, idx: null };
+      renderInspector(); redraw();
+    } else {
+      gesture = { type: 'marquee', x0: p.x, y0: p.y, x1: p.x, y1: p.y, add: e.shiftKey, base: e.shiftKey ? new Set(sel) : new Set(), active: false };
+    }
+  });
+
+  cv.addEventListener('pointermove', (e) => {
+    const p = posOf(e);
+    lastPos.x = p.x; lastPos.y = p.y; pointerIn = true;
+    if (pointers.has(e.pointerId)) pointers.set(e.pointerId, p);
+    const tr = cur();
+    if (tr) $('coords').textContent = `x ${fmt(Math.round(WX(p.x)))}   y ${fmt(Math.round(WY(p.y)))}`;
+    const g = gesture;
+    if (!g) {
+      if (!tr) return;
+      const h = tool === 'pan' ? null : hitTest(p.x, p.y, e.pointerType === 'touch');
+      const changed = !sameHit(h, hover);
+      hover = h; updateHoverCursor();
+      if (changed || tool === 'draw') redraw();
+      return;
+    }
+    if (g.type === 'pinch') {
+      if (pointers.size < 2) return;
+      const [a, b] = [...pointers.values()];
+      const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+      const z = Math.max(MIN_Z, Math.min(MAX_Z, g.z0 * Math.hypot(a.x - b.x, a.y - b.y) / g.d0));
+      view.z = z; view.cx = g.wx - (mx - W / 2) / z; view.cy = g.wy + (my - H / 2) / z;
+      setZoom(z, mx, my);
+      return;
+    }
+    if (g.type === 'pan') {
+      view.cx = g.cx - (p.x - g.sx) / view.z; view.cy = g.cy + (p.y - g.sy) / view.z; redraw(); return;
+    }
+    if (g.type === 'drawClick') { redraw(); return; }
+    if (g.type === 'underlay') { underlay.pointerMove(p); return; }
+    if (g.type === 'marquee') {
+      g.x1 = p.x; g.y1 = p.y;
+      if (!g.active && Math.hypot(g.x1 - g.x0, g.y1 - g.y0) > 3) g.active = true;
+      if (g.active) {
+        const s = tr.state, xa = Math.min(g.x0, g.x1), xb = Math.max(g.x0, g.x1), ya = Math.min(g.y0, g.y1), yb = Math.max(g.y0, g.y1);
+        const next = new Set(g.base);
+        const [n0, n1] = rangeX(s.xs, WX(xa), WX(xb));
+        for (let i = n0; i <= n1; i++) { const x = SX(s.xs[i]), y = SY(s.ys[i]); if (x >= xa && x <= xb && y >= ya && y <= yb) next.add(i); }
+        sel = next; renderInspector(); redraw();
+      }
+      return;
+    }
+    if (g.type === 'drag' || g.type === 'bike' || g.type === 'finish') {
+      if (!g.work) {
+        if (Math.hypot(p.x - g.sx, p.y - g.sy) < 3) return;
+        g.work = g.type === 'drag' ? withPoints(g.orig, g.orig.xs.slice(), g.orig.ys.slice()) : { ...g.orig };
+        if (g.type === 'drag') { g.mv = movingSet(g.orig.xs.length, sel, g.tail); g.lim = dxLimits(g.orig.xs, g.mv); }
+        tr.state = g.work;
+      }
+      let dxw = (p.x - g.sx) / view.z, dyw = -(p.y - g.sy) / view.z;
+      if (e.shiftKey && g.type !== 'finish') { if (Math.abs(dxw) > Math.abs(dyw)) dyw = 0; else dxw = 0; }
+      if (g.type === 'drag') {
+        const ax = g.orig.xs[g.anchor], ay = g.orig.ys[g.anchor];
+        let nx = ax + dxw, ny = ay + dyw;
+        if (snapOn) { if (dxw) nx = snapV(nx); if (dyw) ny = snapV(ny); }
+        const ddx = clampDx(Math.round(nx) - ax, g.lim), ddy = Math.round(ny) - ay;
+        const w = g.work;
+        const ox = g.orig.xs, oy = g.orig.ys, wx = w.xs, wy = w.ys;
+        forMoving(g.mv, (i) => { wx[i] = clampI32(ox[i] + ddx); wy[i] = clampI32(oy[i] + ddy); });
+        monoCache.delete(wx); // массив правится на месте — кеш порядка устарел
+      } else if (g.type === 'bike') {
+        let nx = M.fromFixed(g.orig.sx) + dxw, ny = M.fromFixed(g.orig.sy) + dyw;
+        if (snapOn) { nx = snapV(nx); ny = snapV(ny); }
+        g.work.sx = M.toFixed(Math.round(nx)); g.work.sy = M.toFixed(Math.round(ny));
+      } else {
+        let nx = M.fromFixed(g.orig.fx) + dxw;
+        if (snapOn) nx = snapV(nx);
+        g.work.fx = M.toFixed(Math.round(nx));
+      }
+      renderInspector(); redraw();
+    }
+  });
+
+  function endPointer(e, cancelled) {
+    const had = pointers.has(e.pointerId);
+    pointers.delete(e.pointerId);
+    if (!had) return;
+    const g = gesture;
+    if (!g) return;
+    if (g.type === 'pinch') { if (pointers.size === 0) { gesture = null; updateHoverCursor(); } else gesture = { type: 'none', pan: true }; return; }
+    if (pointers.size > 0 && g.type !== 'none') return;
+    gesture = null;
+    if (g.type === 'underlay') { underlay.pointerUp(); updateHoverCursor(); return; }
+    if (cancelled) { if (g.work) cur().state = g.orig; redraw(); renderInspector(); updateHoverCursor(); return; }
+    const tr = cur(); const p = posOf(e);
+    if (g.type === 'drawClick') {
+      if (tr && Math.hypot(p.x - g.x, p.y - g.y) < (g.touch ? 10 : 5)) drawClick(p, g.touch, g.shift || e.shiftKey);
+    } else if (g.type === 'marquee') {
+      if (!g.active && !g.add) { sel = new Set(); renderInspector(); }
+      redraw();
+    } else if (g.work && tr) {
+      tr.state = g.orig; commit(tr, g.work);
+    }
+    hover = tr ? hitTest(p.x, p.y, e.pointerType === 'touch') : null;
+    updateHoverCursor(); redraw();
+  }
+  cv.addEventListener('pointerup', (e) => endPointer(e, false));
+  cv.addEventListener('pointercancel', (e) => endPointer(e, true));
+  cv.addEventListener('pointerleave', () => { pointerIn = false; if (!gesture && hover) { hover = null; redraw(); } if (tool === 'draw') redraw(); });
+  cv.addEventListener('contextmenu', (e) => e.preventDefault());
+  cv.addEventListener('dblclick', (e) => {
+    if (tool !== 'select' || !cur()) return;
+    refreshRect();
+    const p = posOf(e);
+    const h = hitTest(p.x, p.y, false);
+    if (h?.kind !== 'seg') return;
+    // Новая точка ложится на сам отрезок (проекция курсора), форма трассы не меняется
+    const s = cur().state, i = h.i;
+    const x = clampI32(s.xs[i] + h.u * (s.xs[i + 1] - s.xs[i]));
+    const y = clampI32(s.ys[i] + h.u * (s.ys[i + 1] - s.ys[i]));
+    if ((x === s.xs[i] && y === s.ys[i]) || (x === s.xs[i + 1] && y === s.ys[i + 1])) return;
+    insertPoint(i + 1, x, y);
+  });
+  cv.addEventListener('wheel', (e) => {
+    if (!cur()) return;
+    e.preventDefault();
+    refreshRect();
+    const p = posOf(e);
+    if (underlay.wheel(e, p)) return;
+    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? H : 1;
+    const dx = e.deltaX * unit, dy = e.deltaY * unit;
+    if (!e.ctrlKey && (e.shiftKey || Math.abs(dx) > Math.abs(dy))) {
+      view.cx += (Math.abs(dx) > Math.abs(dy) ? dx : dy) / view.z; redraw(); return;
+    }
+    const f = Math.exp(-Math.max(-300, Math.min(300, dy)) * (e.ctrlKey ? 0.01 : 0.0018));
+    setZoom(view.z * f, p.x, p.y);
+  }, { passive: false });
+
+  function drawClick(p, touch, shift) {
+    const tr = cur(), s = tr.state, n = s.xs.length;
+    const h = hitTest(p.x, p.y, touch);
+    if (h?.kind === 'node' && (h.i === 0 || h.i === n - 1)) {
+      const next = h.i === 0 ? 'start' : 'end';
+      if (next !== drawFrom) { drawFrom = next; updateHint(); redraw(); }
+      return; // клик по концу трассы только выбирает, откуда рисовать
+    }
+    const a = drawFrom === 'end' ? n - 1 : 0;
+    const q = drawTarget(p.x, p.y, s, a, shift);
+    if (!drawOk(s, a, q.x)) { toast(t(drawFrom === 'end' ? 'drawLeft' : 'drawRight'), { error: true }); return; }
+    insertPoint(drawFrom === 'end' ? n : 0, q.x, q.y);
+  }
+
+  /* =================== Инструменты =================== */
+  function setTool(tl) {
+    tool = tl; if (tl === 'draw') drawFrom = 'end';
+    for (const b of document.querySelectorAll('[data-tool]')) b.setAttribute('aria-pressed', String(b.dataset.tool === tl));
+    hover = null; updateHint(); updateHoverCursor(); redraw();
+  }
+  function updateHint() {
+    if (underlay.moveMode()) { $('hint').textContent = t('ulHintMove'); return; }
+    $('hint').textContent = tool === 'draw' ? t(drawFrom === 'start' ? 'hintDrawStart' : 'hintDraw') : tool === 'pan' ? t('hintPan') : t('hintSelect');
+  }
+  function setToggle(id, v) { $(id).setAttribute('aria-pressed', String(v)); }
+  $('toolbar').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.tool) setTool(b.dataset.tool);
+  });
+  $('btnTail').onclick = () => { tailMode = !tailMode; setToggle('btnTail', tailMode); };
+  $('btnGrid').onclick = () => { gridOn = !gridOn; setToggle('btnGrid', gridOn); savePrefs(); redraw(); };
+  $('btnSnap').onclick = () => { snapOn = !snapOn; setToggle('btnSnap', snapOn); savePrefs(); };
+  $('btnDel').onclick = () => deletePoints(sel);
+  $('btnDel2').onclick = () => deletePoints(sel);
+  $('btnZoomIn').onclick = () => setZoom(view.z * 1.5);
+  $('btnZoomOut').onclick = () => setZoom(view.z / 1.5);
+  $('btnZoom').onclick = () => setZoom(1);
+  $('btnFit').onclick = fitView;
+
+  /* =================== Список треков =================== */
+  const side = $('side');
+  function renderList() {
+    closeMenu();
+    if (!doc) { side.textContent = ''; return; }
+    const frag = document.createDocumentFragment();
+    doc.leagues.forEach((ids, L) => {
+      const sec = document.createElement('section'); sec.className = 'league'; sec.dataset.league = L;
+      const head = document.createElement('div'); head.className = 'lg-head';
+      const h2 = document.createElement('h2'); h2.textContent = LEAGUE_NAMES[L];
+      const cnt = document.createElement('span'); cnt.className = 'lg-count'; cnt.textContent = ids.length;
+      const add = iconButton('i-plus', t('addTrack', { league: LEAGUE_NAMES[L] }), 'btn sm icon'); add.dataset.add = L;
+      head.append(h2, cnt, add);
+      const ol = document.createElement('ol'); ol.className = 'trk-list';
+      ids.forEach((id, i) => {
+        const tr = doc.tracks.get(id);
+        const li = document.createElement('li'); li.className = 'trk' + (id === curId ? ' cur' : ''); li.dataset.id = id;
+        const grip = document.createElement('span'); grip.className = 'grip'; grip.innerHTML = '<svg class="i"><use href="#i-grip"/></svg>';
+        const main = document.createElement('button'); main.className = 'trk-main'; main.dataset.id = id;
+        if (id === curId) main.setAttribute('aria-current', 'true');
+        const num = document.createElement('span'); num.className = 'trk-num'; num.textContent = i + 1;
+        const nm = document.createElement('span'); nm.className = 'trk-name'; nm.textContent = tr.state.name;
+        main.append(num, nm);
+        const more = iconButton('i-more', t('actions'), 'btn sm icon more'); more.dataset.more = id;
+        more.setAttribute('aria-haspopup', 'menu'); more.setAttribute('aria-expanded', 'false');
+        li.append(grip, main, more);
+        ol.append(li);
+      });
+      sec.append(head, ol);
+      if (!ids.length) { const p = document.createElement('p'); p.className = 'lg-empty'; p.textContent = t('emptyLeague'); sec.append(p); }
+      frag.append(sec);
+    });
+    const focusedId = document.activeElement?.closest?.('.trk-main')?.dataset.id;
+    side.replaceChildren(frag);
+    if (focusedId) side.querySelector(`.trk-main[data-id="${CSS.escape(focusedId)}"]`)?.focus();
+  }
+  function iconButton(icon, label, cls) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = cls; b.title = label; b.setAttribute('aria-label', label);
+    b.innerHTML = `<svg class="i"><use href="#${icon}"/></svg>`; // icon — константа из кода
+    return b;
+  }
+  side.addEventListener('click', (e) => {
+    const add = e.target.closest('[data-add]');
+    if (add) { addTrack(+add.dataset.add); return; }
+    const more = e.target.closest('[data-more]');
+    if (more) { openTrackMenu(+more.dataset.more, more); return; }
+    const main = e.target.closest('.trk-main');
+    if (main) { selectTrack(+main.dataset.id, true); closeDrawers(); }
+  });
+  side.addEventListener('dblclick', (e) => {
+    if (!e.target.closest('.trk-main')) return;
+    if (mqLeft.matches) openDrawer('insp'); else if (hideLeft) togglePanel('insp');
+    $('inName').focus(); $('inName').select();
+  });
+  side.addEventListener('keydown', (e) => {
+    const main = e.target.closest('.trk-main'); if (!main) return;
+    const id = +main.dataset.id;
+    if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); shiftTrack(id, e.key === 'ArrowUp' ? -1 : 1); return; }
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      const all = [...side.querySelectorAll('.trk-main')]; const k = all.indexOf(main) + (e.key === 'ArrowUp' ? -1 : 1);
+      if (all[k]) { all[k].focus(); selectTrack(+all[k].dataset.id, true); }
+    } else if (e.key === 'Delete') { e.preventDefault(); deleteTrack(id); }
+  });
+
+  function selectTrack(id, fit) {
+    if (curId != null) views.set(curId, { ...view });
+    if (gesture) cancelGesture();
+    curId = id; sel = new Set(); hover = null; drawFrom = 'end';
+    if (id != null) {
+      const v = views.get(id);
+      if (v && !fit) { Object.assign(view, v); setZoom(view.z); }
+      else if (W > 1) fitView(); else requestAnimationFrame(fitView);
+    }
+    for (const li of side.querySelectorAll('.trk')) {
+      const on = +li.dataset.id === id;
+      li.classList.toggle('cur', on);
+      const m = li.querySelector('.trk-main'); if (on) m.setAttribute('aria-current', 'true'); else m.removeAttribute('aria-current');
+      if (on) li.scrollIntoView({ block: 'nearest' });
+    }
+    renderInspector(); redraw();
+  }
+
+  function addTrack(L) {
+    const before = cloneLeagues(), fb = curId;
+    const tr = makeTrack(defaultState(nextTrackName()), null);
+    doc.tracks.set(tr.id, tr);
+    doc.leagues[L].push(tr.id);
+    selectTrack(tr.id, true);
+    commitStruct(before, fb);
+  }
+  function duplicateTrack(id) {
+    const src = doc.tracks.get(id), L = leagueOf(id), at = doc.leagues[L].indexOf(id);
+    const before = cloneLeagues(), fb = curId;
+    let name = src.state.name + ' 2';
+    let enc = M.encodeName(name);
+    if (enc.error) { name = src.state.name; enc = { bytes: src.state.nameBytes }; }
+    const pristine = !!src.raw && trackBytes(src) === src.raw;
+    const tr = makeTrack({ ...src.state, name, nameBytes: enc.bytes }, pristine ? src.raw : null);
+    doc.tracks.set(tr.id, tr);
+    doc.leagues[L].splice(at + 1, 0, tr.id);
+    selectTrack(tr.id, true);
+    commitStruct(before, fb);
+  }
+  function deleteTrack(id) {
+    const tr = doc.tracks.get(id), L = leagueOf(id), at = doc.leagues[L].indexOf(id);
+    const before = cloneLeagues(), fb = curId;
+    doc.leagues[L].splice(at, 1);
+    if (curId === id) {
+      const lg = doc.leagues[L];
+      selectTrack(lg[Math.min(at, lg.length - 1)] ?? allIds()[0] ?? null, true);
+    }
+    commitStruct(before, fb === id ? id : fb);
+    const eid = topId();
+    toast(t('deleted', { name: tr.state.name }), { key: 'deleted', action: t('undoAction'), onAction: () => { if (topId() === eid) undo(); } });
+  }
+  function moveTrack(id, L, index) {
+    const fromL = leagueOf(id), fromI = doc.leagues[fromL].indexOf(id);
+    if (fromL === L && (index === fromI || index === fromI + 1)) return;
+    const before = cloneLeagues(), fb = curId;
+    doc.leagues[fromL].splice(fromI, 1);
+    if (fromL === L && index > fromI) index--;
+    doc.leagues[L].splice(Math.max(0, Math.min(index, doc.leagues[L].length)), 0, id);
+    commitStruct(before, fb);
+  }
+  function shiftTrack(id, dir) {
+    const L = leagueOf(id), i = doc.leagues[L].indexOf(id);
+    if (dir < 0) {
+      if (i > 0) moveTrack(id, L, i - 1);
+      else if (L > 0) moveTrack(id, L - 1, doc.leagues[L - 1].length);
+    } else if (i < doc.leagues[L].length - 1) moveTrack(id, L, i + 2);
+    else if (L < 2) moveTrack(id, L + 1, 0);
+  }
+
+  /* ---------- перетаскивание в списке ---------- */
+  let listDrag = null;
+  side.addEventListener('pointerdown', (e) => {
+    const grip = e.target.closest('.grip'); if (!grip || e.button !== 0) return;
+    e.preventDefault();
+    const li = grip.closest('.trk');
+    listDrag = { id: +li.dataset.id, li, pid: e.pointerId, line: document.createElement('div'), target: null, scroll: 0 };
+    listDrag.line.className = 'drop-line';
+    side.append(listDrag.line);
+    li.classList.add('dragging');
+    grip.setPointerCapture(e.pointerId);
+    updateListDrop(e.clientY);
+  });
+  side.addEventListener('pointermove', (e) => { if (listDrag && e.pointerId === listDrag.pid) updateListDrop(e.clientY); });
+  const endListDrag = (e, ok) => {
+    if (!listDrag || e.pointerId !== listDrag.pid) return;
+    const d = listDrag; listDrag = null;
+    cancelAnimationFrame(d.scroll);
+    d.line.remove(); d.li.classList.remove('dragging');
+    if (ok && d.target) moveTrack(d.id, d.target.L, d.target.index);
+  };
+  side.addEventListener('pointerup', (e) => endListDrag(e, true));
+  side.addEventListener('pointercancel', (e) => endListDrag(e, false));
+  function updateListDrop(clientY) {
+    const d = listDrag, sr = side.getBoundingClientRect();
+    let target = null, lineY = 0;
+    const secs = [...side.querySelectorAll('.league')];
+    for (const sec of secs) {
+      const r = sec.getBoundingClientRect();
+      if (clientY < r.top && sec !== secs[0]) continue;
+      if (clientY > r.bottom && sec !== secs[secs.length - 1]) continue;
+      const L = +sec.dataset.league, rows = [...sec.querySelectorAll('.trk')];
+      let index = rows.length; lineY = rows.length ? rows[rows.length - 1].getBoundingClientRect().bottom : sec.querySelector('.lg-head').getBoundingClientRect().bottom + 4;
+      for (let i = 0; i < rows.length; i++) { const rr = rows[i].getBoundingClientRect(); if (clientY < rr.top + rr.height / 2) { index = i; lineY = rr.top; break; } }
+      target = { L, index }; break;
+    }
+    d.target = target;
+    d.line.hidden = !target;
+    d.line.style.top = (lineY - sr.top + side.scrollTop - 1) + 'px';
+    // автопрокрутка у краёв
+    cancelAnimationFrame(d.scroll);
+    const edge = 36, v = clientY < sr.top + edge ? -8 : clientY > sr.bottom - edge ? 8 : 0;
+    if (v) { const step = () => { if (listDrag !== d) return; side.scrollTop += v; updateListDrop(clientY); }; d.scroll = requestAnimationFrame(step); }
+  }
+
+  /* ---------- меню трека ---------- */
+  const menu = $('menu');
+  let menuOwner = null;
+  function openTrackMenu(id, anchor) {
+    closeMenu();
+    const L = leagueOf(id), i = doc.leagues[L].indexOf(id);
+    const items = [
+      { icon: 'i-copy', label: t('duplicate'), run: () => duplicateTrack(id) },
+      { icon: 'i-up', label: t('moveUp'), run: () => shiftTrack(id, -1), disabled: L === 0 && i === 0 },
+      { icon: 'i-down', label: t('moveDown'), run: () => shiftTrack(id, 1), disabled: L === 2 && i === doc.leagues[2].length - 1 },
+      { sep: true }, { label: t('moveTo'), heading: true },
+      ...LEAGUE_NAMES.map((nm, k) => ({ icon: 'i-move', label: nm, run: () => moveTrack(id, k, doc.leagues[k].length), disabled: k === L })),
+      { sep: true },
+      { icon: 'i-image', label: t('exportPng'), run: () => exportPng(doc.tracks.get(id)) },
+      { icon: 'i-trash', label: t('deleteTrack'), run: () => deleteTrack(id), danger: true },
+    ];
+    menu.replaceChildren(...items.map((it) => {
+      if (it.sep) return document.createElement('hr');
+      if (it.heading) { const d = document.createElement('div'); d.className = 'menu-label'; d.textContent = it.label; return d; }
+      const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'menuitem');
+      if (it.danger) b.className = 'danger';
+      b.disabled = !!it.disabled;
+      b.innerHTML = `<svg class="i"><use href="#${it.icon}"/></svg>`;
+      const sp = document.createElement('span'); sp.textContent = it.label; b.append(sp);
+      b.onclick = () => { closeMenu(); it.run(); };
+      return b;
+    }));
+    menu.hidden = false;
+    const r = anchor.getBoundingClientRect(), mw = menu.offsetWidth, mh = menu.offsetHeight;
+    menu.style.left = Math.max(8, Math.min(r.right - mw, window.innerWidth - mw - 8)) + 'px';
+    menu.style.top = (r.bottom + 4 + mh > window.innerHeight - 8 ? Math.max(8, r.top - mh - 4) : r.bottom + 4) + 'px';
+    menuOwner = anchor; anchor.setAttribute('aria-expanded', 'true');
+    menu.querySelector('button:not(:disabled)')?.focus();
+  }
+  function closeMenu() {
+    if (menu.hidden) return;
+    menu.hidden = true;
+    if (menuOwner) { menuOwner.setAttribute('aria-expanded', 'false'); if (menu.contains(document.activeElement)) menuOwner.focus(); }
+    menuOwner = null;
+  }
+  document.addEventListener('pointerdown', (e) => { if (!menu.hidden && !menu.contains(e.target) && !e.target.closest('[data-more]')) closeMenu(); }, true);
+  menu.addEventListener('keydown', (e) => {
+    const btns = [...menu.querySelectorAll('button:not(:disabled)')], k = btns.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); btns[(k + (e.key === 'ArrowDown' ? 1 : -1) + btns.length) % btns.length]?.focus(); }
+    else if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); closeMenu(); }
+  });
+  window.addEventListener('resize', closeMenu);
+  side.addEventListener('scroll', closeMenu, { passive: true });
+
+  /* =================== Свойства =================== */
+  const inName = $('inName'), nameMsg = $('nameMsg');
+  function renderIssues(s) {
+    const list = trackIssues(s), box = $('issues');
+    box.hidden = !list.length;
+    box.replaceChildren(...list.map((i) => { const li = document.createElement('li'); li.textContent = issueText(i); return li; }));
+  }
+  function renderInspector() {
+    const tr = cur();
+    $('insp').inert = !tr;
+    $('insp').classList.toggle('no-track', !tr);
+    $('noTrack').hidden = !(doc && !tr);
+    if (!tr) return;
+    const s = tr.state, n = s.xs.length;
+    const setVal = (el, v) => { if (document.activeElement !== el) { el.value = v; el.removeAttribute('aria-invalid'); } };
+    setVal(inName, s.name);
+    if (document.activeElement !== inName) showNameMsg(s.name);
+    $('inLeague').value = String(leagueOf(tr.id));
+    setVal($('inSX'), Math.round(M.fromFixed(s.sx)));
+    setVal($('inSY'), Math.round(M.fromFixed(s.sy)));
+    setVal($('inFX'), Math.round(M.fromFixed(s.fx)));
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (let i = 0; i < n; i++) { const x = s.xs[i], y = s.ys[i]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (!(gesture && gesture.work)) {
+    let size = '—';
+    try { size = t('bytes', { n: fmt(trackBytes(tr).length) }); } catch { /* меньше 2 точек */ }
+    const rows = [[t('stPoints'), fmt(n)], [t('stWidth'), fmt(x1 - x0)], [t('stHeight'), fmt(y1 - y0)], [t('stBytes'), size]];
+    $('stats').replaceChildren(...rows.flatMap(([a, b]) => { const dt = document.createElement('dt'); dt.textContent = a; const dd = document.createElement('dd'); dd.textContent = b; return [dt, dd]; }));
+    }
+    const one = sel.size === 1 ? [...sel][0] : -1;
+    $('ptNone').hidden = sel.size !== 0; $('ptOne').hidden = one < 0; $('ptMany').hidden = sel.size < 2; $('ptBtns').hidden = sel.size === 0;
+    if (one >= 0 && one < n) {
+      $('ptIdx').textContent = t('ptIdx', { i: fmt(one + 1), n: fmt(n) });
+      setVal($('inPX'), s.xs[one]); setVal($('inPY'), s.ys[one]);
+    }
+    if (sel.size > 1) $('ptCount').textContent = t('ptCount', { n: fmt(sel.size) });
+    if (!(gesture && gesture.work)) renderIssues(s);
+    underlay.sync();
+  }
+  function showNameMsg(v) {
+    const untouched = cur() && v === cur().state.name;
+    const r = untouched ? { bytes: cur().state.nameBytes } : M.encodeName(v);
+    let msg = '', err = false;
+    if (r.error) { msg = t(r.error, { max: M.MAX_NAME_BYTES, chars: r.chars }); err = true; }
+    else if (/[^\x20-\x7e]/.test(v)) msg = t('nameNonAscii');
+    nameMsg.hidden = !msg; nameMsg.textContent = msg; nameMsg.classList.toggle('err', err);
+    inName.setAttribute('aria-invalid', String(err));
+    return r;
+  }
+  inName.addEventListener('input', () => showNameMsg(inName.value));
+  inName.addEventListener('change', () => {
+    const tr = cur(); if (!tr) return;
+    const v = inName.value.normalize('NFC');
+    const r = showNameMsg(v);
+    if (r.error) return;
+    if (v !== tr.state.name) commit(tr, { ...tr.state, name: v, nameBytes: r.bytes });
+  });
+  inName.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { inName.value = cur()?.state.name ?? ''; showNameMsg(inName.value); inName.blur(); }
+    if (e.key === 'Enter') inName.blur();
+  });
+  $('inLeague').addEventListener('change', (e) => { const tr = cur(); if (tr) moveTrack(tr.id, +e.target.value, doc.leagues[+e.target.value].length); });
+
+  function intInput(el, apply) {
+    const lim = () => (el.dataset.wide ? M.INT32_MAX : 262143); // ±(2^31 / 8192) — безопасный диапазон старта и финиша
+    let last = null;
+    /** Проверяет и применяет значение; false — значение неверно, поле остаётся в фокусе. */
+    function handle() {
+      const tr = cur(); if (!tr) return true;
+      if (el.value === last && el.getAttribute('aria-invalid') !== 'true') return true;
+      const v = Number(el.value);
+      let err = null, next = null;
+      if (el.value.trim() === '' || !Number.isInteger(v) || Math.abs(v) > lim()) err = t('badInt', { min: fmt(-lim()), max: fmt(lim()) });
+      else { next = apply(tr.state, v); if (next && next.error) err = next.error; }
+      if (err) { el.setAttribute('aria-invalid', 'true'); if (last !== el.value) toast(err, { error: true }); last = el.value; return false; }
+      el.removeAttribute('aria-invalid'); last = null;
+      if (next) commit(tr, next);
+      return true;
+    }
+    el.addEventListener('change', handle);
+    el.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); if (handle()) el.blur(); }
+      if (e.key === 'Escape') { el.removeAttribute('aria-invalid'); last = null; el.blur(); renderInspector(); }
+    });
+    // Неверное значение не «залипает»: после ухода из поля показываем текущее
+    el.addEventListener('blur', () => { last = null; if (el.getAttribute('aria-invalid') === 'true') setTimeout(() => { if (document.activeElement !== el) renderInspector(); }, 0); });
+  }
+  intInput($('inSX'), (s, v) => (M.toFixed(v) === s.sx ? null : { ...s, sx: M.toFixed(v) }));
+  intInput($('inSY'), (s, v) => (M.toFixed(v) === s.sy ? null : { ...s, sy: M.toFixed(v) }));
+  intInput($('inFX'), (s, v) => (M.toFixed(v) === s.fx ? null : { ...s, fx: M.toFixed(v) }));
+  $('inPX').dataset.wide = '1'; $('inPY').dataset.wide = '1';
+  const pointApply = (axis) => (s, v) => {
+    if (sel.size !== 1) return null;
+    const i = [...sel][0]; if (i >= s.xs.length || s[axis][i] === v) return null;
+    if (axis === 'xs') {
+      const xs = s.xs, lo = i > 0 && xs[i] > xs[i - 1] ? xs[i - 1] + 1 : -Infinity, hi = i < xs.length - 1 && xs[i + 1] > xs[i] ? xs[i + 1] - 1 : Infinity;
+      if (v < lo || v > hi) return { error: t('xRange', { min: Number.isFinite(lo) ? fmt(lo) : '−∞', max: Number.isFinite(hi) ? fmt(hi) : '∞' }) };
+    }
+    const arr = s[axis].slice(); arr[i] = v;
+    return axis === 'xs' ? withPoints(s, arr, s.ys) : withPoints(s, s.xs, arr);
+  };
+  intInput($('inPX'), pointApply('xs'));
+  /** Высота трассы под X (линейная интерполяция по отрезку). */
+  function groundY(s, X) {
+    const xs = s.xs, ys = s.ys, n = xs.length;
+    if (X <= xs[0]) return ys[0];
+    let i;
+    if (isMono(xs)) i = Math.max(1, lowerBound(xs, X));
+    else { i = 1; while (i < n && !(xs[i - 1] <= X && X <= xs[i])) i++; }
+    if (i >= n) return ys[n - 1];
+    const dx = xs[i] - xs[i - 1];
+    return dx ? ys[i - 1] + ((X - xs[i - 1]) / dx) * (ys[i] - ys[i - 1]) : ys[i];
+  }
+  $('btnGround').onclick = () => {
+    const tr = cur(); if (!tr) return;
+    const s = tr.state, sy = M.toFixed(Math.round(groundY(s, M.fromFixed(s.sx))) + GROUND_GAP);
+    if (sy !== s.sy) commit(tr, { ...s, sy });
+    toast(t('groundDone', { gap: GROUND_GAP }));
+  };
+  intInput($('inPY'), pointApply('ys'));
+
+  /* =================== Файлы =================== */
+  const readFile = (file) => new Promise((res, rej) => {
+    if (file.size > M.MAX_FILE_BYTES) { rej(new M.MrgError('tooBig')); return; }
+    file.arrayBuffer().then(res, () => rej(new M.MrgError('read')));
+  });
+  /** Подтверждение перед действием, которое заменит текущую работу или незавершённую из автосохранения. */
+  async function confirmLoseWork(text) {
+    if (isDirty()) return confirmDialog(t('confirmDiscardTitle'), text, t('continue'));
+    const o = readAutosave();
+    if (!o) return true;
+    return confirmDialog(t('autosaveLoseTitle'), t('autosaveLoseText', { name: safeFileName(o.name, 'levels.mrg'), time: fmtTime(o.ts) }), t('continue'));
+  }
+  async function openFile(file) {
+    if (!file) return;
+    if (!(await confirmLoseWork(t('confirmDiscardOpen')))) return;
+    try {
+      const buf = await readFile(file);
+      const parsed = M.parse(buf);
+      loadParsed(parsed, safeFileName(file.name, 'levels.mrg'));
+      clearAutosave();
+      toast(t('opened', { name: doc.fileName, n: fmt(allIds().length) }));
+    } catch (e) {
+      toast(t('notMrg', { file: file.name, reason: errText(e) }), { error: true, long: true });
+    }
+  }
+  async function newFile() {
+    if (!(await confirmLoseWork(t('confirmDiscardNew')))) return;
+    const leagues = [0, 1, 2].map((L) => {
+      const name = t('newTrackName', { n: L + 1 });
+      return [{ name, nameBytes: M.encodeName(name).bytes, state: defaultState(name), raw: null }];
+    });
+    loadParsed({ leagues, warnings: [] }, 'levels.mrg');
+    // Новый файл: «грязный» с самого начала, чтобы не потерять при закрытии
+    hist.savedId = -1; updateDirty(); scheduleAutosave();
+    toast(t('created'));
+  }
+  async function saveFile() {
+    if (!doc) return;
+    if (gesture) cancelGesture();
+    let bytes;
+    try { bytes = buildFile(); } catch (e) {
+      if (e instanceof M.MrgError && e.args.trackId != null) selectTrack(e.args.trackId, true);
+      toast(t('saveFailed', { reason: errText(e) }), { error: true, long: true }); return;
+    }
+    const lines = [];
+    const empty = doc.leagues.map((l, k) => (l.length ? null : LEAGUE_NAMES[k])).filter(Boolean);
+    if (empty.length) lines.push(t('checkEmpty', { list: empty.join(', ') }));
+    const MAX_LINES = 8;
+    let more = 0;
+    doc.leagues.forEach((l, L) => l.forEach((id, i) => {
+      const st = doc.tracks.get(id).state, iss = trackIssues(st);
+      if (!iss.length) return;
+      if (lines.length >= MAX_LINES) { more++; return; }
+      lines.push(`«${st.name}» (${LEAGUE_NAMES[L]} ${i + 1}): ${iss.map(issueText).join(' ')}`);
+    }));
+    if (more) lines.push(t('checkMore', { n: fmt(more) }));
+    if (lines.length && !(await confirmDialog(t('checkTitle'), t('checkText'), t('download'), lines))) return;
+    downloadBlob(new Blob([bytes], { type: 'application/octet-stream' }), doc.fileName);
+    markSaved(); clearAutosave();
+    toast(t('saved', { name: doc.fileName }), { long: true });
+  }
+  function downloadBlob(blob, name) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = name; a.rel = 'noopener';
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+  }
+  function safeFileName(name, fallback) {
+    const s = String(name || '').replace(/[\\/:*?"<>|\u0000-\u001f\u007f]/g, '_').replace(/^\.+/, '').trim().slice(0, 120);
+    return s || fallback;
+  }
+
+  /* ---------- импорт ---------- */
+  let importItems = [];
+  async function importFiles(files) {
+    if (!files.length || !doc) return;
+    importItems = [];
+    const errors = [];
+    for (const f of files) {
+      try {
+        const buf = await readFile(f);
+        if (/\.lev$/i.test(f.name)) {
+          const pts = M.parseLev(buf);
+          const base = f.name.replace(/\.lev$/i, '');
+          let enc = M.encodeName(base.slice(0, M.MAX_NAME_BYTES));
+          const name = enc.error ? nextTrackName() : base.slice(0, M.MAX_NAME_BYTES);
+          if (enc.error) enc = M.encodeName(name);
+          const xs = pts.xs, ys = pts.ys, n = xs.length;
+          let maxX = -Infinity; for (let i = 0; i < n; i++) if (xs[i] > maxX) maxX = xs[i];
+          const st = { name, nameBytes: enc.bytes, mark: 0x33, extra: null, xs, ys,
+            sx: M.toFixed(xs[0] + Math.min(200, Math.max(0, maxX - xs[0]) / 4)), sy: 0,
+            fx: M.toFixed(Math.max(xs[0], maxX - 100)), fy: 0 };
+          st.sy = M.toFixed(Math.round(groundY(st, M.fromFixed(st.sx))) + GROUND_GAP);
+          importItems.push({ src: f.name, L: 0, name, state: st, raw: null });
+        } else {
+          const parsed = M.parse(buf);
+          parsed.leagues.forEach((lg, L) => lg.forEach((t0) => importItems.push({ src: f.name, L, name: t0.name, state: { ...t0.state, name: t0.name, nameBytes: t0.nameBytes }, raw: t0.raw })));
+        }
+      } catch (e) { errors.push(t('notMrg', { file: f.name, reason: errText(e) })); }
+    }
+    for (const m of errors) toast(m, { error: true, long: true });
+    if (!importItems.length) { if (!errors.length) toast(t('importNothing'), { error: true }); return; }
+    const list = $('impList'); list.textContent = '';
+    let lastSrc = null;
+    importItems.forEach((it, k) => {
+      if (it.src !== lastSrc) { const h = document.createElement('div'); h.className = 'imp-src'; h.textContent = it.src; list.append(h); lastSrc = it.src; }
+      const lab = document.createElement('label'); lab.className = 'imp-item';
+      const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = true; cb.dataset.k = k;
+      const nm = document.createElement('span'); nm.className = 'imp-name'; nm.textContent = it.name;
+      const meta = document.createElement('span'); meta.className = 'imp-meta'; meta.textContent = `${LEAGUE_NAMES[it.L]}, ${t('ptsShort', { n: fmt(it.state.xs.length) })}`;
+      lab.append(cb, nm, meta); list.append(lab);
+    });
+    updateImportCount();
+    $('dlgImport').returnValue = '';
+    $('dlgImport').showModal();
+  }
+  function updateImportCount() {
+    const boxes = [...$('impList').querySelectorAll('input')], n = boxes.filter((b) => b.checked).length;
+    $('impOk').textContent = t('importAdd', { n });
+    $('impOk').disabled = n === 0;
+    $('impAll').textContent = n === boxes.length ? t('selectNone') : t('selectAll');
+  }
+  $('impList').addEventListener('change', updateImportCount);
+  $('impAll').onclick = () => {
+    const boxes = [...$('impList').querySelectorAll('input')], all = boxes.every((b) => b.checked);
+    boxes.forEach((b) => { b.checked = !all; }); updateImportCount();
+  };
+  $('dlgImport').addEventListener('close', () => {
+    if ($('dlgImport').returnValue !== 'ok') { importItems = []; return; }
+    const target = +$('impTarget').value;
+    const before = cloneLeagues();
+    let added = 0, firstId = null;
+    for (const b of $('impList').querySelectorAll('input:checked')) {
+      const it = importItems[+b.dataset.k]; if (!it) continue;
+      const tr = makeTrack(it.state, it.raw);
+      doc.tracks.set(tr.id, tr);
+      doc.leagues[target >= 0 ? target : it.L].push(tr.id);
+      if (firstId == null) firstId = tr.id;
+      added++;
+    }
+    importItems = [];
+    if (!added) return;
+    selectTrack(firstId, true);
+    commitStruct(before, firstId);
+    toast(t('imported', { n: fmt(added) }));
+  });
+
+  /* ---------- PNG ---------- */
+  function exportPng(tr) {
+    const s = tr.state, n = s.xs.length;
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (let i = 0; i < n; i++) { const x = s.xs[i], y = s.ys[i]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    const pad = 24, flagTop = 32;                       // место над трассой под флажки, в пикселях картинки
+    const bw = Math.max(1, x1 - x0), bh = Math.max(1, y1 - y0);
+    const k = Math.min(2, 3200 / bw, 1600 / bh);
+    const w = Math.ceil(bw * k + pad * 2), h = Math.ceil(bh * k + flagTop + pad * 2);
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d');
+    g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h);
+    const X = (x) => pad + (x - x0) * k, Y = (y) => pad + flagTop + (y1 - y) * k;
+    g.strokeStyle = '#1d9a43'; g.lineWidth = 2; g.lineJoin = 'round'; g.lineCap = 'round'; g.beginPath();
+    for (let i = 0; i < n; i++) { if (i) g.lineTo(X(s.xs[i]), Y(s.ys[i])); else g.moveTo(X(s.xs[i]), Y(s.ys[i])); }
+    g.stroke();
+    for (const [raw, col] of [[s.sx, '#1d9a43'], [s.fx, '#d23a2b']]) {
+      const i = M.flagIndex(s.xs, raw), fx = X(s.xs[i]), fy = Y(s.ys[i]);
+      g.strokeStyle = '#1b232c'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(fx, fy); g.lineTo(fx, fy - 28); g.stroke();
+      g.fillStyle = col; g.beginPath(); g.moveTo(fx, fy - 28); g.lineTo(fx + 15, fy - 22.5); g.lineTo(fx, fy - 17); g.fill();
+    }
+    c.toBlob((blob) => { if (blob) downloadBlob(blob, safeFileName(s.name, 'track') + '.png'); }, 'image/png');
+  }
+
+  /* =================== Автосохранение =================== */
+  let autosaveTimer = 0, storageWarned = false;
+  function scheduleAutosave() { clearTimeout(autosaveTimer); autosaveTimer = setTimeout(autosave, 1200); }
+  function autosave() {
+    if (!doc || !isDirty() || gesture) return;
+    try {
+      const bytes = buildFile();
+      if (bytes.length > 3 * 1024 * 1024) return;
+      let bin = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+      localStorage.setItem(LS_AUTOSAVE, JSON.stringify({ v: 1, ts: Date.now(), name: doc.fileName, data: btoa(bin) }));
+    } catch (e) {
+      if (e && (e.name === 'QuotaExceededError' || e.code === 22) && !storageWarned) { storageWarned = true; toast(t('storageFull'), { error: true }); }
+    }
+  }
+  const fmtTime = (ts) => new Date(ts).toLocaleString(lang === 'ru' ? 'ru-RU' : 'en-US', { dateStyle: 'medium', timeStyle: 'short' });
+  function clearAutosave() { clearTimeout(autosaveTimer); try { localStorage.removeItem(LS_AUTOSAVE); } catch { /* ignore */ } }
+  function readAutosave() {
+    try {
+      const o = JSON.parse(localStorage.getItem(LS_AUTOSAVE) || 'null');
+      if (!o || o.v !== 1 || typeof o.data !== 'string' || typeof o.ts !== 'number') return null;
+      return o;
+    } catch { return null; }
+  }
+  function showRestore() {
+    const o = readAutosave();
+    $('restore').hidden = !o;
+    if (!o) return;
+    $('restoreText').textContent = t('restoreText', { name: safeFileName(o.name, 'levels.mrg'), time: fmtTime(o.ts) });
+  }
+  $('btnRestore').onclick = () => {
+    const o = readAutosave(); if (!o) { showRestore(); return; }
+    try {
+      const bin = atob(o.data); const u8 = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+      loadParsed(M.parse(u8.buffer), safeFileName(o.name, 'levels.mrg'));
+      hist.savedId = -1; updateDirty();
+    } catch { clearAutosave(); toast(t('restoreFailed'), { error: true }); }
+    showRestore();
+  };
+  $('btnDiscard').onclick = () => { clearAutosave(); showRestore(); };
+
+  /* =================== Диалоги и уведомления =================== */
+  $('cfCancel').onclick = () => $('dlgConfirm').close('cancel');
+  $('impCancel').onclick = () => $('dlgImport').close('cancel');
+  function confirmDialog(title, text, okLabel, items) {
+    const d = $('dlgConfirm');
+    if (d.open) return Promise.resolve(false);
+    $('cfTitle').textContent = title; $('cfText').textContent = text;
+    const ul = $('cfList'); ul.hidden = !items;
+    ul.replaceChildren(...(items || []).map((x) => { const li = document.createElement('li'); li.textContent = x; return li; }));
+    $('cfOk').textContent = okLabel; $('cfCancel').textContent = t('cancel');
+    d.returnValue = '';
+    d.showModal(); $('cfCancel').focus();
+    return new Promise((res) => d.addEventListener('close', () => res(d.returnValue === 'ok'), { once: true }));
+  }
+  function toast(text, opt = {}) {
+    const box = $('toasts');
+    if (opt.key) for (const old of box.querySelectorAll(`[data-key="${opt.key}"]`)) old.remove(); // устаревшее «Отменить» не оставляем
+    const el = document.createElement('div'); el.className = 'toast' + (opt.error ? ' err' : '');
+    if (opt.key) el.dataset.key = opt.key;
+    const sp = document.createElement('span'); sp.textContent = text; el.append(sp);
+    if (opt.action) {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'btn sm'; b.textContent = opt.action;
+      b.onclick = () => { el.remove(); opt.onAction(); }; el.append(b);
+    }
+    box.append(el);
+    while (box.children.length > 4) (box.querySelector('.toast:not(.err)') || box.firstChild).remove();
+    setTimeout(() => el.remove(), opt.long ? 7000 : opt.action ? 6000 : 3500);
+  }
+
+  /* =================== Панели на узких экранах =================== */
+  /* Левая панель — свойства, правая — список треков. На широком экране они прячутся,
+     на узком выезжают поверх поля (свойства — при ширине ≤ 1180, список — при ≤ 820). */
+  const mqLeft = matchMedia('(max-width: 1180px)'), mqRight = matchMedia('(max-width: 820px)');
+  let hideLeft = false, hideRight = false;
+  try { const p = JSON.parse(localStorage.getItem(LS_PREFS) || '{}'); hideLeft = !!p.hideLeft; hideRight = !!p.hideRight; } catch { /* ignore */ }
+  function openDrawer(which) { document.body.classList.toggle('show-side', which === 'side'); document.body.classList.toggle('show-insp', which === 'insp'); syncPanels(); }
+  function closeDrawers() { document.body.classList.remove('show-side', 'show-insp'); syncPanels(); }
+  function syncPanels() {
+    document.body.classList.toggle('hide-insp', hideLeft);
+    document.body.classList.toggle('hide-side', hideRight);
+    setToggle('btnInsp', mqLeft.matches ? document.body.classList.contains('show-insp') : !hideLeft);
+    setToggle('btnSide', mqRight.matches ? document.body.classList.contains('show-side') : !hideRight);
+  }
+  function togglePanel(which) {
+    const drawer = which === 'insp' ? mqLeft.matches : mqRight.matches;
+    if (drawer) { if (document.body.classList.contains('show-' + which)) closeDrawers(); else openDrawer(which); }
+    else {
+      if (which === 'insp') hideLeft = !hideLeft; else hideRight = !hideRight;
+      try { const p = JSON.parse(localStorage.getItem(LS_PREFS) || '{}'); p.hideLeft = hideLeft; p.hideRight = hideRight; localStorage.setItem(LS_PREFS, JSON.stringify(p)); } catch { /* ignore */ }
+      syncPanels();
+    }
+  }
+  $('btnSide').onclick = () => togglePanel('side');
+  $('btnInsp').onclick = () => togglePanel('insp');
+  mqLeft.addEventListener('change', closeDrawers);
+  mqRight.addEventListener('change', closeDrawers);
+  $('scrim').onclick = closeDrawers;
+
+  /* =================== Кнопки и клавиатура =================== */
+  const pickOpen = () => { $('fileOpen').value = ''; $('fileOpen').click(); };
+  $('btnOpen').onclick = pickOpen; $('btnOpen2').onclick = pickOpen;
+  $('btnAddEasy').onclick = () => { if (doc) addTrack(0); };
+  $('btnNew').onclick = newFile; $('btnNew2').onclick = newFile;
+  $('btnImport').onclick = () => { $('fileImport').value = ''; $('fileImport').click(); };
+  $('fileOpen').addEventListener('change', (e) => openFile(e.target.files[0]));
+  $('fileImport').addEventListener('change', (e) => importFiles([...e.target.files]));
+  $('btnSave').onclick = saveFile;
+  $('btnUndo').onclick = undo; $('btnRedo').onclick = redo;
+  $('btnHelp').onclick = () => $('dlgHelp').showModal();
+  $('btnLang').onclick = () => {
+    lang = lang === 'ru' ? 'en' : 'ru';
+    try { localStorage.setItem(LS_LANG, lang); } catch { /* ignore */ }
+    applyI18n(); renderAll(); showRestore();
+  };
+
+  // Перетаскивание файлов в окно
+  let dragDepth = 0;
+  const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
+  window.addEventListener('dragenter', (e) => { if (!hasFiles(e)) return; e.preventDefault(); if (dragDepth++ === 0) document.body.classList.add('drop-over'); });
+  window.addEventListener('dragleave', (e) => { if (!hasFiles(e)) return; if (--dragDepth <= 0) { dragDepth = 0; document.body.classList.remove('drop-over'); } });
+  window.addEventListener('dragover', (e) => { if (hasFiles(e)) e.preventDefault(); });
+  const IMG_EXT = /\.(png|jpe?g|gif|webp|bmp)$/i;
+  const isImage = (f) => /^image\//.test(f.type) || IMG_EXT.test(f.name);
+  const isLev = (f) => /\.lev$/i.test(f.name);
+  window.addEventListener('drop', async (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault(); dragDepth = 0; document.body.classList.remove('drop-over');
+    const files = [...e.dataTransfer.files];
+    const images = files.filter(isImage), levs = files.filter((f) => !isImage(f) && isLev(f)), mrgs = files.filter((f) => !isImage(f) && !isLev(f));
+    if (!doc) {
+      if (!mrgs.length) { toast(t('needMrgFirst'), { error: true, long: true }); return; }
+      await openFile(mrgs[0]);
+      if (doc && (mrgs.length > 1 || levs.length)) await importFiles([...mrgs.slice(1), ...levs]);
+    } else if (mrgs.length === 1 && !levs.length) await openFile(mrgs[0]);
+    else if (mrgs.length || levs.length) await importFiles([...mrgs, ...levs]);
+    if (doc && images.length) underlay.loadFile(images[0]);
+  });
+
+  const isTyping = (el) => el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
+  window.addEventListener('keydown', (e) => {
+    if (document.querySelector('dialog[open]')) return;
+    const mod = e.ctrlKey || e.metaKey, k = e.key;
+    if (k === 'Shift') shiftDown = true;
+    if (mod && (k === 'o' || k === 'O' || k === 'щ' || k === 'Щ')) { e.preventDefault(); pickOpen(); return; }
+    if (mod && (k === 's' || k === 'S' || k === 'ы' || k === 'Ы')) { e.preventDefault(); saveFile(); return; }
+    if (!doc || isTyping(document.activeElement)) return;
+    if (mod && (e.code === 'KeyZ')) { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
+    if (mod && (e.code === 'KeyY')) { e.preventDefault(); redo(); return; }
+    if (mod && e.code === 'KeyA') {
+      const tr = cur(); if (!tr) return; e.preventDefault();
+      sel = new Set(tr.state.xs.keys()); renderInspector(); redraw(); return;
+    }
+    if (mod || e.altKey) return;
+    const inList = !!(e.target.closest && e.target.closest('.side, .menu'));
+    if (k === ' ' && (document.activeElement === document.body || document.activeElement === cv)) { e.preventDefault(); if (!spaceDown) { spaceDown = true; updateHoverCursor(); } return; }
+    if (inList && /^(Arrow|Delete|Backspace|Escape|Enter)/.test(e.code)) return;
+    switch (e.code) {
+      case 'KeyV': setTool('select'); break;
+      case 'KeyP': case 'KeyD': setTool('draw'); break;
+      case 'KeyH': setTool('pan'); break;
+      case 'KeyT': $('btnTail').click(); break;
+      case 'KeyG': $('btnGrid').click(); break;
+      case 'KeyS': $('btnSnap').click(); break;
+      case 'KeyF': fitView(); break;
+      case 'BracketLeft': togglePanel('insp'); break;
+      case 'BracketRight': togglePanel('side'); break;
+      case 'Equal': case 'NumpadAdd': setZoom(view.z * 1.5); break;
+      case 'Minus': case 'NumpadSubtract': setZoom(view.z / 1.5); break;
+      case 'Digit0': setZoom(1); break;
+      case 'Delete': case 'Backspace': if (sel.size) { e.preventDefault(); deletePoints(sel); } break;
+      case 'Escape':
+        if (gesture) cancelGesture(); else if (tool === 'draw') setTool('select');
+        else if (sel.size) { sel = new Set(); renderInspector(); redraw(); }
+        closeDrawers(); break;
+      case 'Enter': if (tool === 'draw') setTool('select'); break;
+      case 'ArrowLeft': case 'ArrowRight': case 'ArrowUp': case 'ArrowDown': {
+        if (!sel.size || gesture) return;
+        e.preventDefault();
+        const st = e.shiftKey ? 10 : 1;
+        nudge(k === 'ArrowLeft' ? -st : k === 'ArrowRight' ? st : 0, k === 'ArrowUp' ? st : k === 'ArrowDown' ? -st : 0);
+        break;
+      }
+      default:
+        if (k === '?') $('dlgHelp').showModal();
+        return;
+    }
+  });
+  window.addEventListener('keyup', (e) => {
+    if (e.key === 'Shift') shiftDown = false;
+    if (e.key === ' ' && spaceDown) { spaceDown = false; updateHoverCursor(); }
+  });
+  window.addEventListener('blur', () => { shiftDown = false; spaceDown = false; });
+  window.addEventListener('beforeunload', (e) => {
+    if (isDirty()) { autosave(); e.preventDefault(); e.returnValue = ''; }
+  });
+
+  /* =================== Запуск =================== */
+  function renderAll() {
+    renderList(); renderInspector(); updateDirty(); updateHint(); redraw();
+    setToggle('btnGrid', gridOn); setToggle('btnSnap', snapOn); setToggle('btnTail', tailMode);
+  }
+  readColors();
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { readColors(); redraw(); });
+  applyI18n();
+  setTool('select');
+  syncPanels();
+  renderAll();
+  showRestore();
+  setZoom(1);
+})();
+</script>
+</body>
+</html>
