@@ -5,6 +5,12 @@ GD Track Editor is a powerful Gravity Defied track editor featuring precise poin
 
 Редактор уровней Gravity Defied (`levels.mrg`) в виде одной статичной страницы. Сервер не нужен: файл открывается, редактируется и собирается прямо в браузере пользователя и никуда не отправляется.
 
+## Screenshots
+
+![GD Track Editor - Screenshot 1](1.png)
+
+![GD Track Editor - Screenshot 2](2.png)
+
 ## Размещение на сайте
 
 Положите `index.html` в отдельную папку, например `/gd-editor/index.html`. Больше ничего не требуется: нет внешних скриптов, шрифтов, API и базы данных. Страница работает по любому адресу, в том числе из подпапки.
