@@ -7,9 +7,10 @@ GD Track Editor is a powerful Gravity Defied track editor featuring precise poin
 
 ## Screenshots
 
-![GD Track Editor - Screenshot 1](1.png)
+![GD Track Editor - Screenshot 1](screenshots/1.png)
 
-![GD Track Editor - Screenshot 2](2.png)
+![GD Track Editor - Screenshot 2](screenshots/2.png)
+
 
 ## Размещение на сайте
 
